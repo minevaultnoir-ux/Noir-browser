@@ -17,6 +17,7 @@ import com.example.data.HistoryEntity
 import com.example.data.SearchEngine
 import com.example.data.ShortcutEntity
 import com.example.data.UrlUtils
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -77,6 +78,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private var onDestroyTabWebView: ((String) -> Unit)? = null
     private var onClearAllWebViews: (() -> Unit)? = null
+    private var toastJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -140,9 +142,9 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun searchOrOpen(rawInput: String, openNewTab: Boolean = false): BrowserTab? {
         val url = UrlUtils.normalizeUserInput(rawInput, prefs.value.searchEngine)
         _sheet.value = BrowserSheet.None
-        return if (!openNewTab && _screen.value == BrowserScreen.WEB && _activeTabId.value != null) {
-            val id = _activeTabId.value!!
-            updateTab(id) {
+        val currentId = _activeTabId.value
+        return if (!openNewTab && _screen.value == BrowserScreen.WEB && currentId != null) {
+            updateTab(currentId) {
                 it.copy(
                     url = url,
                     title = UrlUtils.displayDomain(url),
@@ -154,7 +156,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             _barsVisible.value = true
-            _tabs.value.firstOrNull { it.id == id }
+            _tabs.value.firstOrNull { it.id == currentId }
         } else {
             openNewTab(url)
         }
@@ -219,7 +221,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         _barsVisible.value = true
     }
 
-    fun onPageFinished(tabId: String, url: String, title: String) {
+    fun onPageFinished(tabId: String, url: String, title: String, saveHistory: Boolean = true) {
         val cleanTitle = title.trim().ifBlank { UrlUtils.displayDomain(url) }
         val tab = _tabs.value.firstOrNull { it.id == tabId }
         updateTab(tabId) {
@@ -230,11 +232,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 progress = 100
             )
         }
-        // Only save history when NOT in private browsing
-        if (tab != null && !tab.isPrivate) {
+        // Only save valid, non-errored pages when NOT in private browsing
+        if (saveHistory && tab != null && !tab.isPrivate) {
             viewModelScope.launch {
                 repository.addHistory(url, cleanTitle)
             }
+        }
+    }
+
+    fun onUrlUpdated(tabId: String, url: String) {
+        updateTab(tabId) {
+            if (it.url == url) it else it.copy(url = url)
         }
     }
 
@@ -337,8 +345,28 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
-    fun recordDownload(fileName: String, url: String) {
-        viewModelScope.launch { repository.recordDownload(fileName, url) }
+    fun recordDownload(fileName: String, url: String, downloadId: Long, mimeType: String) {
+        viewModelScope.launch {
+            repository.recordDownload(
+                fileName = fileName,
+                url = url,
+                downloadId = downloadId,
+                mimeType = mimeType,
+                status = DownloadEntity.STATUS_RUNNING
+            )
+        }
+    }
+
+    fun updateDownloadStatus(downloadId: Long, status: String) {
+        viewModelScope.launch {
+            repository.updateDownloadStatus(downloadId, status)
+        }
+    }
+
+    fun deleteDownloadRecord(id: Long) {
+        viewModelScope.launch {
+            repository.deleteDownload(id)
+        }
     }
 
     // ---- Settings & Modes ----
@@ -397,16 +425,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun showToast(message: String) {
+        if (message.isBlank()) return
+        toastJob?.cancel()
         _toastMessage.value = message
-        viewModelScope.launch {
+        toastJob = viewModelScope.launch {
             delay(2600L)
-            if (_toastMessage.value == message) {
-                _toastMessage.value = null
-            }
+            _toastMessage.value = null
         }
     }
 
     fun dismissToast() {
+        toastJob?.cancel()
         _toastMessage.value = null
     }
 

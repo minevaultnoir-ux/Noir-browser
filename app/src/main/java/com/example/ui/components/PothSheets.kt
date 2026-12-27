@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -31,7 +32,9 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -446,6 +449,8 @@ fun HistorySheet(
 fun DownloadsSheet(
     downloads: List<DownloadEntity>,
     onOpenSystemDownloads: () -> Unit,
+    onOpenDownload: (DownloadEntity) -> Unit,
+    onShareDownload: (DownloadEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = PothTheme.colors
@@ -505,23 +510,38 @@ fun DownloadsSheet(
             } else {
                 LazyColumn(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.heightIn(max = 320.dp)
+                    modifier = Modifier.heightIn(max = 360.dp)
                 ) {
                     items(downloads, key = { it.id }) { item ->
+                        val statusLabel = when (item.status) {
+                            DownloadEntity.STATUS_SUCCESS -> stringResource(R.string.download_status_success)
+                            DownloadEntity.STATUS_FAILED -> stringResource(R.string.download_status_failed)
+                            DownloadEntity.STATUS_PAUSED -> stringResource(R.string.download_status_paused)
+                            else -> stringResource(R.string.download_status_running)
+                        }
+                        val statusColor = when (item.status) {
+                            DownloadEntity.STATUS_SUCCESS -> colors.accent
+                            DownloadEntity.STATUS_FAILED -> colors.danger
+                            else -> colors.textSecondary
+                        }
+                        val isCompleted = item.status == DownloadEntity.STATUS_SUCCESS && item.downloadId >= 0L
+
                         Surface(
                             shape = RoundedCornerShape(14.dp),
                             color = colors.surface,
                             border = BorderStroke(1.dp, colors.border),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = isCompleted) { onOpenDownload(item) }
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(14.dp)
+                                modifier = Modifier.padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
                             ) {
                                 Icon(
                                     Icons.Rounded.Download,
                                     contentDescription = null,
-                                    tint = colors.accent,
+                                    tint = statusColor,
                                     modifier = Modifier.size(22.dp)
                                 )
                                 Spacer(modifier = Modifier.width(12.dp))
@@ -534,10 +554,28 @@ fun DownloadsSheet(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = dateFmt.format(Date(item.createdAt)),
+                                        text = "$statusLabel · ${dateFmt.format(Date(item.createdAt))}",
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = colors.textSecondary
+                                        color = statusColor,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
+                                }
+                                if (isCompleted) {
+                                    IconButton(onClick = { onOpenDownload(item) }) {
+                                        Icon(
+                                            Icons.Rounded.OpenInNew,
+                                            contentDescription = stringResource(R.string.download_open),
+                                            tint = colors.accent
+                                        )
+                                    }
+                                    IconButton(onClick = { onShareDownload(item) }) {
+                                        Icon(
+                                            Icons.Rounded.Share,
+                                            contentDescription = stringResource(R.string.download_share),
+                                            tint = colors.textSecondary
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -574,6 +612,7 @@ fun EditAddressSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .imePadding()
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 24.dp)
         ) {

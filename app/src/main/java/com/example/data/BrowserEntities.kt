@@ -33,5 +33,16 @@ data class DownloadEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val fileName: String,
     val url: String,
+    val downloadId: Long = -1L,
+    val mimeType: String = "",
+    val status: String = STATUS_RUNNING,
     val createdAt: Long = System.currentTimeMillis()
-)
+) {
+    companion object {
+        const val STATUS_PENDING = "pending"
+        const val STATUS_RUNNING = "running"
+        const val STATUS_PAUSED = "paused"
+        const val STATUS_SUCCESS = "success"
+        const val STATUS_FAILED = "failed"
+    }
+}

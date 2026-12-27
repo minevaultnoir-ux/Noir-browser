@@ -133,4 +133,17 @@
     <string name="msg_popup_blocked">পপআপ ব্লক করা হয়েছে</string>
     <string name="msg_close">বন্ধ</string>
     <string name="msg_no_app">এই কাজের জন্য কোনো অ্যাপ পাওয়া যায়নি</string>
+    <string name="cd_forward_page">পরের পেজে যান</string>
+    <string name="error_no_internet_title">ইন্টারনেট সংযোগ নেই</string>
+    <string name="error_timeout_title">সংযোগের সময় শেষ হয়েছে</string>
+    <string name="error_host_title">ওয়েবসাইটটি পাওয়া যায়নি</string>
+    <string name="download_completed">ডাউনলোড শেষ: %1$s</string>
+    <string name="download_duplicate">এই ডাউনলোডটি ইতিমধ্যে শুরু হয়েছে</string>
+    <string name="download_status_running">ডাউনলোড হচ্ছে…</string>
+    <string name="download_status_paused">বিরতিতে আছে</string>
+    <string name="download_status_success">সম্পন্ন</string>
+    <string name="download_status_failed">ব্যর্থ</string>
+    <string name="download_open">খুলুন</string>
+    <string name="download_share">শেয়ার</string>
+    <string name="download_file_missing">ফাইলটি পাওয়া যায়নি বা মুছে ফেলা হয়েছে</string>
 </resources>

@@ -135,9 +135,8 @@ object AdBlocker {
     fun isBlocked(requestUrl: String?, pageHost: String?): Boolean {
         if (requestUrl.isNullOrBlank()) return false
         val reqHost = UrlUtils.extractHost(requestUrl) ?: return false
-        if (matches(reqHost)) return true
         if (pageHost != null && reqHost == pageHost.lowercase(Locale.US).trim('.')) return false
-        return false
+        return matches(reqHost)
     }
 
     fun isBlockedHost(host: String?): Boolean {

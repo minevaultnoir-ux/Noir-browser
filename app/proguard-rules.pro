@@ -1,4 +1,4 @@
-# Nocturne Browser R8 / ProGuard Rules
+# Noir Browser R8 / ProGuard Rules
 # No JavaScript interfaces are used in this application.
 
 # Keep Room database implementations

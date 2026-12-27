@@ -133,4 +133,17 @@
     <string name="msg_popup_blocked">Popup blocked</string>
     <string name="msg_close">Close</string>
     <string name="msg_no_app">No app found for this action</string>
+    <string name="cd_forward_page">Go forward</string>
+    <string name="error_no_internet_title">No internet connection</string>
+    <string name="error_timeout_title">Connection timed out</string>
+    <string name="error_host_title">Website not found</string>
+    <string name="download_completed">Download complete: %1$s</string>
+    <string name="download_duplicate">This download is already starting</string>
+    <string name="download_status_running">Downloading…</string>
+    <string name="download_status_paused">Paused</string>
+    <string name="download_status_success">Completed</string>
+    <string name="download_status_failed">Failed</string>
+    <string name="download_open">Open</string>
+    <string name="download_share">Share</string>
+    <string name="download_file_missing">File not found or deleted</string>
 </resources>

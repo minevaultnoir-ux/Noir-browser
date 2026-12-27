@@ -30,22 +30,48 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `home screen renders visibly and switches language cleanly`() {
+    fun `home screen renders visibly, switches language, and navigates core screens`() {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
         composeRule.onNodeWithTag("home_search_input").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_home").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_pages").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_more").assertIsDisplayed()
         assertTrue(
             "Expected Bangla display name on default launch",
             composeRule.onAllNodesWithText("নোয়ার ব্রাউজার").fetchSemanticsNodes().isNotEmpty()
         )
 
-        // Toggle Bangla -> English
+        // Switch Bangla -> English
         composeRule.onNodeWithTag("language_switch_button").performClick()
         composeRule.waitForIdle()
         assertTrue(
             "Expected English display name after language switch",
             composeRule.onAllNodesWithText("Noir Browser").fetchSemanticsNodes().isNotEmpty()
+        )
+
+        // Open Pages empty state
+        composeRule.onNodeWithTag("nav_pages").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("open_pages_screen").assertIsDisplayed()
+
+        // Return Home via bottom bar
+        composeRule.onNodeWithTag("nav_home").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
+
+        // Open More menu and verify Desktop site switch is present
+        composeRule.onNodeWithTag("nav_more").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("more_menu_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("more_desktop_switch").assertIsDisplayed()
+
+        // Open Downloads sheet safely
+        composeRule.onNodeWithTag("more_downloads").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected Downloads title visible",
+            composeRule.onAllNodesWithText("Downloads").fetchSemanticsNodes().isNotEmpty()
         )
     }
 }

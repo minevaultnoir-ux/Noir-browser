@@ -56,8 +56,17 @@ interface DownloadDao {
     @Query("SELECT * FROM downloads ORDER BY createdAt DESC LIMIT 100")
     fun observeAll(): Flow<List<DownloadEntity>>
 
+    @Query("SELECT * FROM downloads WHERE downloadId = :downloadId LIMIT 1")
+    suspend fun findByDownloadId(downloadId: Long): DownloadEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(entry: DownloadEntity)
+
+    @Query("UPDATE downloads SET status = :status WHERE downloadId = :downloadId")
+    suspend fun updateStatusByDownloadId(downloadId: Long, status: String)
+
+    @Query("DELETE FROM downloads WHERE id = :id")
+    suspend fun deleteById(id: Long)
 
     @Query("DELETE FROM downloads")
     suspend fun clearAll()

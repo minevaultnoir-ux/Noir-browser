@@ -2,21 +2,29 @@ package com.example
 
 import android.app.Activity
 import android.app.DownloadManager
+import android.app.PictureInPictureParams
 import android.content.ActivityNotFoundException
+import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
 import android.content.res.AssetManager
 import android.content.res.Configuration
 import android.content.res.Resources
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.util.Rational
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
+import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
@@ -70,6 +78,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -81,6 +90,7 @@ import com.example.browser.SafeWebViewFactory
 import com.example.browser.WebViewCallbacks
 import com.example.browser.WebViewPool
 import com.example.data.AdBlocker
+import com.example.data.DownloadEntity
 import com.example.data.UrlUtils
 import com.example.ui.components.AppLockOverlay
 import com.example.ui.components.BrowseScreen
@@ -126,9 +136,33 @@ class MainActivity : ComponentActivity() {
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
     private var fullscreenView by mutableStateOf<View?>(null)
     private var fullscreenCallback: WebChromeClient.CustomViewCallback? = null
+    private var savedOrientationBeforeFullscreen: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+    private var isInPipMode by mutableStateOf(false)
 
     private var hasStoppedOnce = false
     private var isAuthenticating = false
+    private var skipNextLock = false
+    private var lastReportedBarsVisible: Boolean? = null
+    private var downloadReceiverRegistered = false
+
+    private val downloadCompleteReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != DownloadManager.ACTION_DOWNLOAD_COMPLETE) return
+            val id = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, -1L)
+            if (id < 0L) return
+            val statusResult = queryDownloadStatus(id) ?: return
+            val (status, fileTitle) = statusResult
+            val vm = viewModelOrNull ?: return
+            vm.updateDownloadStatus(id, status)
+            val ctx = localizedContext()
+            when (status) {
+                DownloadEntity.STATUS_SUCCESS ->
+                    vm.showToast(ctx.getString(R.string.download_completed, fileTitle))
+                DownloadEntity.STATUS_FAILED ->
+                    vm.showToast(ctx.getString(R.string.download_failed))
+            }
+        }
+    }
 
     private val fileChooserLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult()
@@ -164,11 +198,16 @@ class MainActivity : ComponentActivity() {
 
     private val webViewCallbacks = object : WebViewCallbacks {
         override fun onPageStarted(tabId: String, url: String) {
+            lastReportedBarsVisible = true
             runOnUiThread { viewModelOrNull?.onPageStarted(tabId, url) }
         }
 
-        override fun onPageFinished(tabId: String, url: String, title: String) {
-            runOnUiThread { viewModelOrNull?.onPageFinished(tabId, url, title) }
+        override fun onPageFinished(tabId: String, url: String, title: String, saveHistory: Boolean) {
+            runOnUiThread { viewModelOrNull?.onPageFinished(tabId, url, title, saveHistory) }
+        }
+
+        override fun onUrlUpdated(tabId: String, url: String) {
+            runOnUiThread { viewModelOrNull?.onUrlUpdated(tabId, url) }
         }
 
         override fun onTitleChanged(tabId: String, title: String) {
@@ -184,6 +223,7 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onPageError(tabId: String, error: PageErrorInfo) {
+            lastReportedBarsVisible = true
             runOnUiThread { viewModelOrNull?.onPageError(tabId, error) }
         }
 
@@ -192,11 +232,18 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onScrollChanged(tabId: String, scrollY: Int, oldScrollY: Int) {
+            if (fullscreenView != null || isInPipMode) return
             val delta = scrollY - oldScrollY
-            if (delta > 24 && scrollY > 120) {
-                runOnUiThread { viewModelOrNull?.setBarsVisible(false) }
+            if (delta > 28 && scrollY > 120) {
+                if (lastReportedBarsVisible != false) {
+                    lastReportedBarsVisible = false
+                    runOnUiThread { viewModelOrNull?.setBarsVisible(false) }
+                }
             } else if (delta < -18 || scrollY <= 40) {
-                runOnUiThread { viewModelOrNull?.setBarsVisible(true) }
+                if (lastReportedBarsVisible != true) {
+                    lastReportedBarsVisible = true
+                    runOnUiThread { viewModelOrNull?.setBarsVisible(true) }
+                }
             }
         }
 
@@ -213,16 +260,23 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onRendererCrashed(tabId: String, webView: WebView) {
+            lastReportedBarsVisible = true
             runOnUiThread {
                 webViewPool.removeAndDestroy(tabId)
                 viewModelOrNull?.onRendererCrashed(tabId)
             }
         }
 
-        override fun onDownloadStarted(fileName: String, url: String) {
+        override fun onDownloadStarted(fileName: String, url: String, downloadId: Long, mimeType: String) {
             runOnUiThread {
-                viewModelOrNull?.recordDownload(fileName, url)
+                viewModelOrNull?.recordDownload(fileName, url, downloadId, mimeType)
                 viewModelOrNull?.showToast(localizedContext().getString(R.string.download_started, fileName))
+            }
+        }
+
+        override fun onDownloadDuplicate() {
+            runOnUiThread {
+                viewModelOrNull?.showToast(localizedContext().getString(R.string.download_duplicate))
             }
         }
 
@@ -240,9 +294,14 @@ class MainActivity : ComponentActivity() {
 
         override fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
             runOnUiThread {
+                if (fullscreenView == null) {
+                    savedOrientationBeforeFullscreen = requestedOrientation
+                }
                 fullscreenCallback?.onCustomViewHidden()
                 fullscreenView = view
                 fullscreenCallback = callback
+                window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 setSystemBarsHidden(true)
             }
         }
@@ -278,9 +337,11 @@ class MainActivity : ComponentActivity() {
             }
 
             return runCatching {
+                skipNextLock = true
                 fileChooserLauncher.launch(intent)
                 true
             }.getOrElse {
+                skipNextLock = false
                 this@MainActivity.filePathCallback?.onReceiveValue(null)
                 this@MainActivity.filePathCallback = null
                 false
@@ -320,7 +381,6 @@ class MainActivity : ComponentActivity() {
             Log.e(TAG, "Edge-to-edge setup warning", err)
         }
 
-        // Harden WebView safely: never crash startup if the device WebView provider fails during cold init.
         runCatching {
             WebView.setWebContentsDebuggingEnabled(false)
         }.onFailure { err ->
@@ -340,6 +400,8 @@ class MainActivity : ComponentActivity() {
             null
         }
         viewModelOrNull = vm
+
+        registerDownloadReceiver()
 
         if (vm != null) {
             runCatching { handleIncomingIntent(intent) }
@@ -392,8 +454,22 @@ class MainActivity : ComponentActivity() {
             cfg to LocalizedContextWrapper(baseContext, res)
         }
 
-        LaunchedEffect(activeTabId) {
-            webViewPool.setActiveTab(activeTabId)
+        // Sync active tab, pause background WebViews, and keep CookieManager aligned with active tab privacy
+        LaunchedEffect(activeTabId, screen, activeTab?.isPrivate) {
+            val activeWebTabId = if (screen == BrowserScreen.WEB) activeTabId else null
+            webViewPool.setActiveTab(activeWebTabId)
+            if (screen == BrowserScreen.WEB && activeTab != null) {
+                runCatching {
+                    CookieManager.getInstance().setAcceptCookie(!activeTab.isPrivate)
+                }
+            }
+        }
+
+        // Sync DownloadManager statuses whenever the user opens the Downloads sheet
+        LaunchedEffect(sheet) {
+            if (sheet is BrowserSheet.Downloads) {
+                syncAllDownloadStatuses(downloads)
+            }
         }
 
         LaunchedEffect(isLocked) {
@@ -443,7 +519,7 @@ class MainActivity : ComponentActivity() {
         ) {
             MyApplicationTheme(nightMode = prefs.nightMode) {
                 val colors = PothTheme.colors
-                val showBottomBar = when (screen) {
+                val showBottomBar = !isInPipMode && when (screen) {
                     BrowserScreen.WEB -> {
                         barsVisible ||
                             activeTab?.isLoading == true ||
@@ -496,12 +572,18 @@ class MainActivity : ComponentActivity() {
                                     if (tab != null) {
                                         BrowseScreen(
                                             tab = tab,
-                                            barsVisible = barsVisible,
+                                            barsVisible = barsVisible && !isInPipMode,
                                             obtainWebView = { tabId, url, isPrivate ->
                                                 webViewPool.getOrCreate(tabId, url, isPrivate)
                                             },
                                             onAddressTap = {
                                                 viewModel.openSheet(BrowserSheet.EditAddress(tab.url))
+                                            },
+                                            onForward = {
+                                                val wv = webViewPool.peek(tab.id)
+                                                if (wv != null && wv.canGoForward()) {
+                                                    wv.goForward()
+                                                }
                                             },
                                             onReloadOrStop = {
                                                 val wv = webViewPool.peek(tab.id)
@@ -576,24 +658,27 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    AnimatedVisibility(
-                        visible = !toastMessage.isNullOrBlank(),
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .navigationBarsPadding()
-                            .padding(bottom = if (showBottomBar) 82.dp else 18.dp)
-                            .padding(horizontal = 20.dp)
-                    ) {
-                        toastMessage?.let { msg ->
-                            ToastBanner(
-                                message = msg,
-                                onDismiss = { viewModel.dismissToast() }
-                            )
+                    if (!isInPipMode) {
+                        AnimatedVisibility(
+                            visible = !toastMessage.isNullOrBlank(),
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = if (showBottomBar) 82.dp else 18.dp)
+                                .padding(horizontal = 20.dp)
+                        ) {
+                            toastMessage?.let { msg ->
+                                ToastBanner(
+                                    message = msg,
+                                    onDismiss = { viewModel.dismissToast() }
+                                )
+                            }
                         }
                     }
 
+                    // Fullscreen HTML5 / YouTube video container
                     fullscreenView?.let { customView ->
                         Box(
                             modifier = Modifier
@@ -613,203 +698,206 @@ class MainActivity : ComponentActivity() {
                                         )
                                     }
                                 },
+                                onRelease = { container -> container.removeAllViews() },
                                 modifier = Modifier.fillMaxSize()
                             )
                         }
                     }
 
-                    if (isLocked) {
+                    if (isLocked && !isInPipMode) {
                         AppLockOverlay(
                             onUnlockClick = { triggerAppLockPrompt() }
                         )
                     }
                 }
 
-                when (val currentSheet = sheet) {
-                    BrowserSheet.None -> Unit
+                if (!isInPipMode) {
+                    when (val currentSheet = sheet) {
+                        BrowserSheet.None -> Unit
 
-                    BrowserSheet.MoreMenu -> {
-                        MoreMenuSheet(
-                            desktopSite = prefs.desktopSite,
-                            privateMode = privateMode,
-                            nightMode = prefs.nightMode,
-                            onToggleDesktopSite = { enabled ->
-                                applyDesktopSiteChange(enabled)
-                            },
-                            onTranslateBangla = {
-                                viewModel.closeSheet()
-                                val tab = viewModel.activeTab()
-                                if (screen == BrowserScreen.WEB && tab != null && UrlUtils.isSafeHttpUrl(tab.url)) {
-                                    val translateUrl = UrlUtils.googleTranslateToBanglaUrl(tab.url)
-                                    val wv = webViewPool.peek(tab.id)
-                                    if (wv != null) {
-                                        wv.loadUrl(translateUrl)
+                        BrowserSheet.MoreMenu -> {
+                            MoreMenuSheet(
+                                desktopSite = prefs.desktopSite,
+                                privateMode = privateMode,
+                                nightMode = prefs.nightMode,
+                                onToggleDesktopSite = { enabled ->
+                                    applyDesktopSiteChange(enabled)
+                                },
+                                onTranslateBangla = {
+                                    viewModel.closeSheet()
+                                    val tab = viewModel.activeTab()
+                                    if (screen == BrowserScreen.WEB && tab != null && UrlUtils.isSafeHttpUrl(tab.url)) {
+                                        val translateUrl = UrlUtils.googleTranslateToBanglaUrl(tab.url)
+                                        val wv = webViewPool.peek(tab.id)
+                                        if (wv != null) {
+                                            wv.loadUrl(translateUrl)
+                                        } else {
+                                            viewModel.searchOrOpen(translateUrl, openNewTab = false)
+                                        }
                                     } else {
-                                        viewModel.searchOrOpen(translateUrl, openNewTab = false)
+                                        viewModel.showToast(localizedCtx.getString(R.string.msg_open_page_first))
                                     }
-                                } else {
-                                    viewModel.showToast(localizedCtx.getString(R.string.msg_open_page_first))
-                                }
-                            },
-                            onOpenSavedPages = {
-                                viewModel.openSheet(BrowserSheet.SavedPages)
-                            },
-                            onOpenDownloads = {
-                                viewModel.openSheet(BrowserSheet.Downloads)
-                            },
-                            onOpenHistory = {
-                                viewModel.openSheet(BrowserSheet.History)
-                            },
-                            onTogglePrivateMode = {
-                                viewModel.togglePrivateMode(
-                                    onMsg = localizedCtx.getString(R.string.msg_private_on),
-                                    offMsg = localizedCtx.getString(R.string.msg_private_off)
-                                )
-                                viewModel.closeSheet()
-                            },
-                            onToggleNightMode = { enabled ->
-                                applyNightModeChange(enabled)
-                            },
-                            onOpenSettings = {
-                                viewModel.openSheet(BrowserSheet.Settings)
-                            },
-                            onDismiss = { viewModel.closeSheet() }
-                        )
-                    }
+                                },
+                                onOpenSavedPages = {
+                                    viewModel.openSheet(BrowserSheet.SavedPages)
+                                },
+                                onOpenDownloads = {
+                                    viewModel.openSheet(BrowserSheet.Downloads)
+                                },
+                                onOpenHistory = {
+                                    viewModel.openSheet(BrowserSheet.History)
+                                },
+                                onTogglePrivateMode = {
+                                    viewModel.togglePrivateMode(
+                                        onMsg = localizedCtx.getString(R.string.msg_private_on),
+                                        offMsg = localizedCtx.getString(R.string.msg_private_off)
+                                    )
+                                    viewModel.closeSheet()
+                                },
+                                onToggleNightMode = { enabled ->
+                                    applyNightModeChange(enabled)
+                                },
+                                onOpenSettings = {
+                                    viewModel.openSheet(BrowserSheet.Settings)
+                                },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
 
-                    BrowserSheet.SavedPages -> {
-                        SavedPagesSheet(
-                            bookmarks = bookmarks,
-                            canSaveCurrent = screen == BrowserScreen.WEB && activeTab != null,
-                            onSaveCurrent = {
-                                viewModel.saveCurrentPage(
-                                    messageSaved = localizedCtx.getString(R.string.msg_page_saved),
-                                    messageAlready = localizedCtx.getString(R.string.saved_already),
-                                    messageNoPage = localizedCtx.getString(R.string.msg_open_page_first)
-                                )
-                            },
-                            onOpenUrl = { url, title ->
-                                val tab = viewModel.openNewTab(url, title)
-                                webViewPool.setActiveTab(tab.id)
-                            },
-                            onDeleteBookmark = { url ->
-                                viewModel.removeBookmark(
-                                    url = url,
-                                    messageRemoved = localizedCtx.getString(R.string.msg_page_removed)
-                                )
-                            },
-                            onDismiss = { viewModel.closeSheet() }
-                        )
-                    }
+                        BrowserSheet.SavedPages -> {
+                            SavedPagesSheet(
+                                bookmarks = bookmarks,
+                                canSaveCurrent = screen == BrowserScreen.WEB && activeTab != null,
+                                onSaveCurrent = {
+                                    viewModel.saveCurrentPage(
+                                        messageSaved = localizedCtx.getString(R.string.msg_page_saved),
+                                        messageAlready = localizedCtx.getString(R.string.saved_already),
+                                        messageNoPage = localizedCtx.getString(R.string.msg_open_page_first)
+                                    )
+                                },
+                                onOpenUrl = { url, title ->
+                                    val tab = viewModel.openNewTab(url, title)
+                                    webViewPool.setActiveTab(tab.id)
+                                },
+                                onDeleteBookmark = { url ->
+                                    viewModel.removeBookmark(
+                                        url = url,
+                                        messageRemoved = localizedCtx.getString(R.string.msg_page_removed)
+                                    )
+                                },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
 
-                    BrowserSheet.History -> {
-                        HistorySheet(
-                            history = history,
-                            onOpenUrl = { url, title ->
-                                val tab = viewModel.openNewTab(url, title)
-                                webViewPool.setActiveTab(tab.id)
-                            },
-                            onDeleteItem = { id -> viewModel.deleteHistoryItem(id) },
-                            onClearAll = {
-                                viewModel.clearHistory(localizedCtx.getString(R.string.msg_history_cleared))
-                            },
-                            onDismiss = { viewModel.closeSheet() }
-                        )
-                    }
+                        BrowserSheet.History -> {
+                            HistorySheet(
+                                history = history,
+                                onOpenUrl = { url, title ->
+                                    val tab = viewModel.openNewTab(url, title)
+                                    webViewPool.setActiveTab(tab.id)
+                                },
+                                onDeleteItem = { id -> viewModel.deleteHistoryItem(id) },
+                                onClearAll = {
+                                    viewModel.clearHistory(localizedCtx.getString(R.string.msg_history_cleared))
+                                },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
 
-                    BrowserSheet.Downloads -> {
-                        DownloadsSheet(
-                            downloads = downloads,
-                            onOpenSystemDownloads = {
-                                openSystemDownloads()
-                            },
-                            onDismiss = { viewModel.closeSheet() }
-                        )
-                    }
+                        BrowserSheet.Downloads -> {
+                            DownloadsSheet(
+                                downloads = downloads,
+                                onOpenSystemDownloads = { openSystemDownloads() },
+                                onOpenDownload = { item -> openDownloadedFile(item) },
+                                onShareDownload = { item -> shareDownloadedFile(item) },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
 
-                    BrowserSheet.Settings -> {
-                        SettingsSheet(
-                            prefs = prefs,
-                            onToggleDesktopSite = { enabled ->
-                                applyDesktopSiteChange(enabled)
-                            },
-                            onToggleAdBlock = { enabled ->
-                                viewModel.setAdBlock(enabled)
-                            },
-                            onToggleDataSaver = { enabled ->
-                                viewModel.setDataSaver(enabled)
-                                val desktop = viewModel.prefs.value.desktopSite
-                                webViewPool.applyToAllLive { wv ->
-                                    SafeWebViewFactory.applySettings(wv, desktop, enabled)
-                                }
-                            },
-                            onToggleAppLock = { enabled ->
-                                if (enabled && !AppLockHelper.isDeviceLockAvailable(this@MainActivity)) {
-                                    viewModel.showToast(localizedCtx.getString(R.string.lock_unavailable))
-                                } else {
-                                    viewModel.setAppLock(enabled)
-                                }
-                            },
-                            onSelectSearchEngine = { engine ->
-                                viewModel.setSearchEngine(engine)
-                            },
-                            onOpenClearData = {
-                                viewModel.openSheet(BrowserSheet.ConfirmClearData)
-                            },
-                            onDismiss = { viewModel.closeSheet() }
-                        )
-                    }
-
-                    is BrowserSheet.EditAddress -> {
-                        EditAddressSheet(
-                            initialUrl = currentSheet.initialUrl,
-                            onSubmit = { raw ->
-                                val targetTab = viewModel.searchOrOpen(raw, openNewTab = false)
-                                if (targetTab != null) {
-                                    val wv = webViewPool.peek(targetTab.id)
-                                    if (wv != null && UrlUtils.isSafeHttpUrl(targetTab.url)) {
-                                        wv.loadUrl(targetTab.url)
+                        BrowserSheet.Settings -> {
+                            SettingsSheet(
+                                prefs = prefs,
+                                onToggleDesktopSite = { enabled ->
+                                    applyDesktopSiteChange(enabled)
+                                },
+                                onToggleAdBlock = { enabled ->
+                                    viewModel.setAdBlock(enabled)
+                                },
+                                onToggleDataSaver = { enabled ->
+                                    viewModel.setDataSaver(enabled)
+                                    val desktop = viewModel.prefs.value.desktopSite
+                                    webViewPool.applyToAllLive { wv ->
+                                        SafeWebViewFactory.applySettings(wv, desktop, enabled)
                                     }
-                                }
-                            },
-                            onDismiss = { viewModel.closeSheet() }
-                        )
+                                },
+                                onToggleAppLock = { enabled ->
+                                    if (enabled && !AppLockHelper.isDeviceLockAvailable(this@MainActivity)) {
+                                        viewModel.showToast(localizedCtx.getString(R.string.lock_unavailable))
+                                    } else {
+                                        viewModel.setAppLock(enabled)
+                                    }
+                                },
+                                onSelectSearchEngine = { engine ->
+                                    viewModel.setSearchEngine(engine)
+                                },
+                                onOpenClearData = {
+                                    viewModel.openSheet(BrowserSheet.ConfirmClearData)
+                                },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
+
+                        is BrowserSheet.EditAddress -> {
+                            EditAddressSheet(
+                                initialUrl = currentSheet.initialUrl,
+                                onSubmit = { raw ->
+                                    val targetTab = viewModel.searchOrOpen(raw, openNewTab = false)
+                                    if (targetTab != null) {
+                                        val wv = webViewPool.peek(targetTab.id)
+                                        if (wv != null && UrlUtils.isSafeHttpUrl(targetTab.url)) {
+                                            wv.loadUrl(targetTab.url)
+                                        }
+                                    }
+                                },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
+
+                        is BrowserSheet.ShortcutEditor -> {
+                            ShortcutEditorDialog(
+                                existing = currentSheet.existing,
+                                onSave = { title, url ->
+                                    viewModel.saveShortcut(currentSheet.existing?.id, title, url)
+                                },
+                                onDelete = currentSheet.existing?.let { existing ->
+                                    { viewModel.deleteShortcut(existing.id) }
+                                },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
+
+                        BrowserSheet.ConfirmClearData -> {
+                            ClearDataConfirmDialog(
+                                onConfirm = {
+                                    viewModel.clearAllBrowsingData(
+                                        localizedCtx.getString(R.string.msg_data_cleared)
+                                    )
+                                },
+                                onDismiss = { viewModel.closeSheet() }
+                            )
+                        }
                     }
 
-                    is BrowserSheet.ShortcutEditor -> {
-                        ShortcutEditorDialog(
-                            existing = currentSheet.existing,
-                            onSave = { title, url ->
-                                viewModel.saveShortcut(currentSheet.existing?.id, title, url)
+                    externalPrompt?.let { prompt ->
+                        ExternalAppDialog(
+                            prompt = prompt,
+                            onAllow = {
+                                viewModel.dismissExternalAppPrompt()
+                                openExternalSchemeSafe(prompt.rawUri)
                             },
-                            onDelete = currentSheet.existing?.let { existing ->
-                                { viewModel.deleteShortcut(existing.id) }
-                            },
-                            onDismiss = { viewModel.closeSheet() }
+                            onDismiss = { viewModel.dismissExternalAppPrompt() }
                         )
                     }
-
-                    BrowserSheet.ConfirmClearData -> {
-                        ClearDataConfirmDialog(
-                            onConfirm = {
-                                viewModel.clearAllBrowsingData(
-                                    localizedCtx.getString(R.string.msg_data_cleared)
-                                )
-                            },
-                            onDismiss = { viewModel.closeSheet() }
-                        )
-                    }
-                }
-
-                externalPrompt?.let { prompt ->
-                    ExternalAppDialog(
-                        prompt = prompt,
-                        onAllow = {
-                            viewModel.dismissExternalAppPrompt()
-                            openExternalSchemeSafe(prompt.rawUri)
-                        },
-                        onDismiss = { viewModel.dismissExternalAppPrompt() }
-                    )
                 }
             }
         }
@@ -823,17 +911,54 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        // Enter Picture-in-Picture automatically when leaving while watching fullscreen video (API 26+)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && fullscreenView != null && !isInPipMode) {
+            runCatching {
+                val params = PictureInPictureParams.Builder()
+                    .setAspectRatio(Rational(16, 9))
+                    .build()
+                enterPictureInPictureMode(params)
+            }
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        isInPipMode = isInPictureInPictureMode
+        if (!isInPictureInPictureMode && fullscreenView != null) {
+            setSystemBarsHidden(true)
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        // Keep active WebView playing during PiP video mode
+        if (!isInPipMode) {
+            webViewPool.setHostResumed(false)
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         hasStoppedOnce = true
         val vm = viewModelOrNull ?: return
-        if (vm.prefs.value.appLockEnabled && !isAuthenticating) {
+        if (skipNextLock) {
+            skipNextLock = false
+            return
+        }
+        if (vm.prefs.value.appLockEnabled && !isAuthenticating && !isInPipMode) {
             vm.lockIfEnabled()
         }
     }
 
     override fun onResume() {
         super.onResume()
+        webViewPool.setHostResumed(true)
         val vm = viewModelOrNull ?: return
         if (hasStoppedOnce && vm.isLocked.value && !isAuthenticating) {
             triggerAppLockPrompt()
@@ -849,6 +974,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        if (downloadReceiverRegistered) {
+            runCatching { unregisterReceiver(downloadCompleteReceiver) }
+            downloadReceiverRegistered = false
+        }
         filePathCallback?.onReceiveValue(null)
         filePathCallback = null
         fullscreenCallback?.onCustomViewHidden()
@@ -856,6 +985,109 @@ class MainActivity : ComponentActivity() {
         fullscreenView = null
         runCatching { webViewPool.destroyAll() }
         super.onDestroy()
+    }
+
+    private fun registerDownloadReceiver() {
+        if (downloadReceiverRegistered) return
+        runCatching {
+            val filter = IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE)
+            ContextCompat.registerReceiver(
+                this,
+                downloadCompleteReceiver,
+                filter,
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            downloadReceiverRegistered = true
+        }.onFailure { err ->
+            Log.e(TAG, "Download receiver registration failed", err)
+        }
+    }
+
+    private fun queryDownloadStatus(downloadId: Long): Pair<String, String>? {
+        return runCatching {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val query = DownloadManager.Query().setFilterById(downloadId)
+            dm.query(query)?.use { cursor ->
+                if (!cursor.moveToFirst()) return null
+                val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                val titleIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TITLE)
+                val dmStatus = if (statusIdx >= 0) cursor.getInt(statusIdx) else -1
+                val title = if (titleIdx >= 0) cursor.getString(titleIdx).orEmpty() else "download"
+                val mapped = when (dmStatus) {
+                    DownloadManager.STATUS_SUCCESSFUL -> DownloadEntity.STATUS_SUCCESS
+                    DownloadManager.STATUS_FAILED -> DownloadEntity.STATUS_FAILED
+                    DownloadManager.STATUS_PAUSED -> DownloadEntity.STATUS_PAUSED
+                    DownloadManager.STATUS_PENDING -> DownloadEntity.STATUS_PENDING
+                    else -> DownloadEntity.STATUS_RUNNING
+                }
+                mapped to title
+            }
+        }.getOrNull()
+    }
+
+    private fun syncAllDownloadStatuses(items: List<DownloadEntity>) {
+        val vm = viewModelOrNull ?: return
+        items.filter { it.downloadId >= 0L && it.status != DownloadEntity.STATUS_SUCCESS }.forEach { entry ->
+            val result = queryDownloadStatus(entry.downloadId)
+            if (result != null && result.first != entry.status) {
+                vm.updateDownloadStatus(entry.downloadId, result.first)
+            }
+        }
+    }
+
+    private fun openDownloadedFile(item: DownloadEntity) {
+        val vm = viewModelOrNull ?: return
+        val ctx = localizedContext()
+        if (item.downloadId < 0L) {
+            vm.showToast(ctx.getString(R.string.download_file_missing))
+            return
+        }
+        runCatching {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val uri = dm.getUriForDownloadedFile(item.downloadId)
+            if (uri == null) {
+                vm.showToast(ctx.getString(R.string.download_file_missing))
+                return
+            }
+            val mime = item.mimeType.ifBlank { dm.getMimeTypeForDownloadedFile(item.downloadId) ?: "*/*" }
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, mime)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            skipNextLock = true
+            startActivity(intent)
+        }.onFailure {
+            skipNextLock = false
+            vm.showToast(ctx.getString(R.string.msg_no_app))
+        }
+    }
+
+    private fun shareDownloadedFile(item: DownloadEntity) {
+        val vm = viewModelOrNull ?: return
+        val ctx = localizedContext()
+        if (item.downloadId < 0L) {
+            vm.showToast(ctx.getString(R.string.download_file_missing))
+            return
+        }
+        runCatching {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val uri = dm.getUriForDownloadedFile(item.downloadId)
+            if (uri == null) {
+                vm.showToast(ctx.getString(R.string.download_file_missing))
+                return
+            }
+            val mime = item.mimeType.ifBlank { dm.getMimeTypeForDownloadedFile(item.downloadId) ?: "*/*" }
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            skipNextLock = true
+            startActivity(Intent.createChooser(shareIntent, item.fileName))
+        }.onFailure {
+            skipNextLock = false
+            vm.showToast(ctx.getString(R.string.msg_no_app))
+        }
     }
 
     private fun localizedContext(): Context {
@@ -939,8 +1171,10 @@ class MainActivity : ComponentActivity() {
             val intent = Intent(DownloadManager.ACTION_VIEW_DOWNLOADS).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            skipNextLock = true
             startActivity(intent)
         }.onFailure {
+            skipNextLock = false
             vm.showToast(localizedContext().getString(R.string.msg_no_app))
         }
     }
@@ -954,8 +1188,10 @@ class MainActivity : ComponentActivity() {
                 addCategory(Intent.CATEGORY_BROWSABLE)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
+            skipNextLock = true
             startActivity(intent)
         }.onFailure {
+            skipNextLock = false
             vm.showToast(localizedContext().getString(R.string.msg_no_app))
         }
     }
@@ -1002,18 +1238,26 @@ class MainActivity : ComponentActivity() {
                 vm.showToast(ctx.getString(R.string.msg_no_app))
                 return
             }
+            skipNextLock = true
             startActivity(intent)
         } catch (_: ActivityNotFoundException) {
+            skipNextLock = false
             vm.showToast(ctx.getString(R.string.msg_no_app))
         } catch (_: Exception) {
+            skipNextLock = false
             vm.showToast(ctx.getString(R.string.msg_no_app))
         }
     }
 
     private fun exitFullscreen() {
+        val hadFullscreen = fullscreenView != null
         fullscreenCallback?.onCustomViewHidden()
         fullscreenCallback = null
         fullscreenView = null
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (hadFullscreen) {
+            requestedOrientation = savedOrientationBeforeFullscreen
+        }
         setSystemBarsHidden(false)
     }
 

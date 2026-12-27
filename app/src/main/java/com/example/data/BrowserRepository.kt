@@ -49,11 +49,34 @@ class BrowserRepository(
     suspend fun deleteHistoryItem(id: Long) = db.historyDao().deleteById(id)
     suspend fun clearHistory() = db.historyDao().clearAll()
 
-    suspend fun recordDownload(fileName: String, url: String) {
+    suspend fun recordDownload(
+        fileName: String,
+        url: String,
+        downloadId: Long,
+        mimeType: String,
+        status: String = DownloadEntity.STATUS_RUNNING
+    ) {
         db.downloadDao().insert(
-            DownloadEntity(fileName = fileName, url = url, createdAt = System.currentTimeMillis())
+            DownloadEntity(
+                fileName = fileName,
+                url = url,
+                downloadId = downloadId,
+                mimeType = mimeType,
+                status = status,
+                createdAt = System.currentTimeMillis()
+            )
         )
     }
+
+    suspend fun updateDownloadStatus(downloadId: Long, status: String) {
+        db.downloadDao().updateStatusByDownloadId(downloadId, status)
+    }
+
+    suspend fun findDownloadBySystemId(downloadId: Long): DownloadEntity? =
+        db.downloadDao().findByDownloadId(downloadId)
+
+    suspend fun deleteDownload(id: Long) = db.downloadDao().deleteById(id)
+
     suspend fun clearDownloads() = db.downloadDao().clearAll()
 
     fun setLanguage(lang: String) = preferences.setLanguage(lang)

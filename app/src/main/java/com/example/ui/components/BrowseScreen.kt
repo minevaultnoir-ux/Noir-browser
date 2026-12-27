@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GppBad
@@ -30,6 +31,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -53,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.browser.PageErrorInfo
+import com.example.browser.PageErrorKind
 import com.example.data.UrlUtils
 import com.example.ui.state.BrowserTab
 import com.example.ui.theme.PothTheme
@@ -67,6 +70,7 @@ fun BrowseScreen(
     barsVisible: Boolean,
     obtainWebView: (tabId: String, url: String, isPrivate: Boolean) -> WebView,
     onAddressTap: () -> Unit,
+    onForward: () -> Unit,
     onReloadOrStop: () -> Unit,
     onRetry: () -> Unit,
     onReloadCrashed: () -> Unit,
@@ -141,7 +145,22 @@ fun BrowseScreen(
                         }
                     }
 
-                    Spacer(modifier = Modifier.width(4.dp))
+                    // Show Forward only when forward history exists so normal UI stays uncluttered
+                    if (tab.canGoForward) {
+                        IconButton(
+                            onClick = onForward,
+                            modifier = Modifier.testTag("address_forward_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                contentDescription = stringResource(R.string.cd_forward_page),
+                                tint = colors.textPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    } else {
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
 
                     IconButton(
                         onClick = onReloadOrStop,
@@ -211,6 +230,11 @@ fun BrowseScreen(
                             container.tag = tab.id
                         }
                     },
+                    onRelease = { container ->
+                        // Detach without destroying so pooled WebView preserves state and avoids parent leaks
+                        container.removeAllViews()
+                        container.tag = null
+                    },
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -239,7 +263,23 @@ private fun WebErrorView(
     onOpenExternal: () -> Unit
 ) {
     val colors = PothTheme.colors
-    val isSecurityBlock = error.isSslError || error.isSafeBrowsing
+    val isSecurityBlock = error.isSslError || error.isSafeBrowsing ||
+        error.kind == PageErrorKind.SSL || error.kind == PageErrorKind.SAFE_BROWSING
+
+    val icon = when {
+        isSecurityBlock -> Icons.Rounded.GppBad
+        error.kind == PageErrorKind.NO_INTERNET -> Icons.Rounded.WifiOff
+        else -> Icons.Rounded.ErrorOutline
+    }
+
+    val titleRes = when {
+        error.isSslError || error.kind == PageErrorKind.SSL -> R.string.error_ssl_title
+        error.isSafeBrowsing || error.kind == PageErrorKind.SAFE_BROWSING -> R.string.error_safe_browsing_title
+        error.kind == PageErrorKind.NO_INTERNET -> R.string.error_no_internet_title
+        error.kind == PageErrorKind.TIMEOUT -> R.string.error_timeout_title
+        error.kind == PageErrorKind.HOST_NOT_FOUND -> R.string.error_host_title
+        else -> R.string.error_title
+    }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -251,20 +291,14 @@ private fun WebErrorView(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(
-                imageVector = if (isSecurityBlock) Icons.Rounded.GppBad else Icons.Rounded.ErrorOutline,
+                imageVector = icon,
                 contentDescription = null,
-                tint = colors.danger,
+                tint = if (isSecurityBlock) colors.danger else colors.textSecondary,
                 modifier = Modifier.size(48.dp)
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = stringResource(
-                    when {
-                        error.isSslError -> R.string.error_ssl_title
-                        error.isSafeBrowsing -> R.string.error_safe_browsing_title
-                        else -> R.string.error_title
-                    }
-                ),
+                text = stringResource(titleRes),
                 style = MaterialTheme.typography.headlineMedium,
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center
@@ -292,7 +326,7 @@ private fun WebErrorView(
                     color = Color.White
                 )
             }
-            if (!isSecurityBlock && UrlUtils.isSafeHttpUrl(error.url)) {
+            if (!isSecurityBlock && error.kind != PageErrorKind.NO_INTERNET && UrlUtils.isSafeHttpUrl(error.url)) {
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedButton(
                     onClick = onOpenExternal,
