@@ -486,6 +486,9 @@ class MainActivity : ComponentActivity() {
                 val controller = WindowCompat.getInsetsController(window, view)
                 controller.isAppearanceLightStatusBars = !prefs.nightMode
                 controller.isAppearanceLightNavigationBars = !prefs.nightMode
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    window.isNavigationBarContrastEnforced = false
+                }
             }
         }
 
@@ -632,9 +635,14 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
+                        val isMoreOpen = sheet !is BrowserSheet.None &&
+                            sheet !is BrowserSheet.EditAddress &&
+                            sheet !is BrowserSheet.ShortcutEditor
+
                         PothBottomBar(
                             visible = showBottomBar,
                             currentScreen = screen,
+                            isMoreOpen = isMoreOpen,
                             canGoBack = canGoBack,
                             openTabsCount = tabs.size,
                             onBack = {
@@ -666,7 +674,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(bottom = if (showBottomBar) 82.dp else 18.dp)
+                                .padding(bottom = if (showBottomBar) 96.dp else 18.dp)
                                 .padding(horizontal = 20.dp)
                         ) {
                             toastMessage?.let { msg ->
@@ -836,6 +844,9 @@ class MainActivity : ComponentActivity() {
                                     } else {
                                         viewModel.setAppLock(enabled)
                                     }
+                                },
+                                onSelectLanguage = { code ->
+                                    viewModel.setLanguage(code)
                                 },
                                 onSelectSearchEngine = { engine ->
                                     viewModel.setSearchEngine(engine)
@@ -1091,7 +1102,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun localizedContext(): Context {
-        val lang = viewModelOrNull?.prefs?.value?.language ?: "bn"
+        val lang = viewModelOrNull?.prefs?.value?.language ?: "en"
         val locale = Locale(lang)
         val cfg = Configuration(resources.configuration).apply { setLocale(locale) }
         return runCatching { createConfigurationContext(cfg) }.getOrDefault(this)
@@ -1296,7 +1307,7 @@ private fun StartupErrorScreen(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = "নোয়ার ব্রাউজার · Noir Browser",
+                text = "Noir Browser",
                 fontSize = 20.sp,
                 fontWeight = FontWeight.Bold,
                 color = LightAccent,
@@ -1304,7 +1315,7 @@ private fun StartupErrorScreen(
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "হোম স্ক্রিন খোলা যায়নি / Could not open Home",
+                text = "Could not open Home",
                 fontSize = 18.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = LightTextPrimary,
@@ -1324,7 +1335,7 @@ private fun StartupErrorScreen(
                 shape = RoundedCornerShape(16.dp)
             ) {
                 Text(
-                    text = "আবার চেষ্টা করুন / Retry",
+                    text = "Retry",
                     fontSize = 16.sp,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)

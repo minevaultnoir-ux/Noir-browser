@@ -18,7 +18,7 @@ enum class SearchEngine(val key: String, val label: String, val queryUrl: String
 }
 
 data class BrowserPrefs(
-    val language: String = "bn", // Bangla is the default
+    val language: String = BrowserPreferences.DEFAULT_LANGUAGE,
     val desktopSite: Boolean = false,
     val nightMode: Boolean = false,
     val adBlockEnabled: Boolean = true,
@@ -35,7 +35,7 @@ class BrowserPreferences(context: Context) {
     val state: StateFlow<BrowserPrefs> = _state.asStateFlow()
 
     private fun read(): BrowserPrefs = BrowserPrefs(
-        language = prefs.getString(KEY_LANG, "bn") ?: "bn",
+        language = if (prefs.getString(KEY_LANG, DEFAULT_LANGUAGE) == "bn") "bn" else DEFAULT_LANGUAGE,
         desktopSite = prefs.getBoolean(KEY_DESKTOP, false),
         nightMode = prefs.getBoolean(KEY_NIGHT, false),
         adBlockEnabled = prefs.getBoolean(KEY_AD_BLOCK, true),
@@ -45,7 +45,7 @@ class BrowserPreferences(context: Context) {
     )
 
     fun setLanguage(lang: String) {
-        val code = if (lang == "en") "en" else "bn"
+        val code = if (lang == "bn") "bn" else DEFAULT_LANGUAGE
         prefs.edit().putString(KEY_LANG, code).apply()
         _state.value = _state.value.copy(language = code)
     }
@@ -81,6 +81,7 @@ class BrowserPreferences(context: Context) {
     }
 
     companion object {
+        const val DEFAULT_LANGUAGE = "en"
         private const val PREFS_NAME = "poth_browser_prefs"
         private const val KEY_LANG = "language"
         private const val KEY_DESKTOP = "desktop_site"

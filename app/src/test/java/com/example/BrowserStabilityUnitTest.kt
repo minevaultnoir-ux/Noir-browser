@@ -1,7 +1,10 @@
 package com.example
 
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import com.example.browser.SafeWebViewFactory
 import com.example.data.AdBlocker
+import com.example.data.BrowserPreferences
 import com.example.data.UrlUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -51,5 +54,22 @@ class BrowserStabilityUnitTest {
         assertTrue(cleanTraversal.endsWith(".jpg"))
 
         assertEquals("download", SafeWebViewFactory.sanitizeDownloadName("..."))
+    }
+
+    @Test
+    fun `browser preferences defaults to English and persists optional Bangla selection`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("poth_browser_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
+        val initial = BrowserPreferences(context)
+        assertEquals("en", initial.state.value.language)
+
+        initial.setLanguage("bn")
+        val reloadedBangla = BrowserPreferences(context)
+        assertEquals("bn", reloadedBangla.state.value.language)
+
+        reloadedBangla.setLanguage("unknown")
+        val reloadedFallback = BrowserPreferences(context)
+        assertEquals("en", reloadedFallback.state.value.language)
     }
 }

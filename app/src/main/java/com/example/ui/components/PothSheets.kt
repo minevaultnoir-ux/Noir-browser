@@ -89,6 +89,7 @@ fun SettingsSheet(
     onToggleAdBlock: (Boolean) -> Unit,
     onToggleDataSaver: (Boolean) -> Unit,
     onToggleAppLock: (Boolean) -> Unit,
+    onSelectLanguage: (String) -> Unit,
     onSelectSearchEngine: (SearchEngine) -> Unit,
     onOpenClearData: () -> Unit,
     onDismiss: () -> Unit
@@ -172,6 +173,42 @@ fun SettingsSheet(
 
             Spacer(modifier = Modifier.height(14.dp))
             Text(
+                text = stringResource(R.string.settings_language_title),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.textPrimary,
+                modifier = Modifier.padding(horizontal = 8.dp)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            listOf(
+                "en" to stringResource(R.string.settings_language_english),
+                "bn" to stringResource(R.string.settings_language_bangla)
+            ).forEach { (code, label) ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clickable { onSelectLanguage(code) }
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .testTag("settings_lang_$code")
+                ) {
+                    RadioButton(
+                        selected = prefs.language == code,
+                        onClick = { onSelectLanguage(code) },
+                        colors = RadioButtonDefaults.colors(selectedColor = colors.accent)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textPrimary
+                    )
+                }
+            }
+            HorizontalDivider(color = colors.border, modifier = Modifier.padding(vertical = 8.dp))
+
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
                 text = stringResource(R.string.settings_search_title),
                 style = MaterialTheme.typography.titleMedium,
                 color = colors.textPrimary,
@@ -189,8 +226,10 @@ fun SettingsSheet(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable { onSelectSearchEngine(engine) }
-                        .padding(horizontal = 4.dp, vertical = 6.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp)
+                        .testTag("settings_search_${engine.key}")
                 ) {
                     RadioButton(
                         selected = prefs.searchEngine == engine,

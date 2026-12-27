@@ -138,12 +138,14 @@ fun HomeScreen(
                 color = colors.surface,
                 border = BorderStroke(1.dp, colors.border),
                 modifier = Modifier
+                    .height(48.dp)
                     .clickable { onToggleLanguage() }
                     .testTag("language_switch_button")
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier.padding(horizontal = 14.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Translate,

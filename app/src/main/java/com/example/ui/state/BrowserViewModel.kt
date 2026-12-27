@@ -376,6 +376,10 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         repository.setLanguage(next)
     }
 
+    fun setLanguage(lang: String) {
+        repository.setLanguage(if (lang == "bn") "bn" else "en")
+    }
+
     fun setDesktopSite(enabled: Boolean) = repository.setDesktopSite(enabled)
     fun setNightMode(enabled: Boolean) = repository.setNightMode(enabled)
     fun setAdBlock(enabled: Boolean) = repository.setAdBlock(enabled)

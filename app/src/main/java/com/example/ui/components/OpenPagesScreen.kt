@@ -178,12 +178,14 @@ fun OpenPagesScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     color = colors.dangerSoft,
                                     modifier = Modifier
+                                        .height(48.dp)
                                         .clickable { onCloseTab(tab.id) }
                                         .testTag("tab_close_${tab.id}")
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,

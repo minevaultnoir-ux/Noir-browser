@@ -79,7 +79,7 @@
     <string name="more_night_title">Night mode</string>
     <string name="more_night_desc">Soft dark colors for comfortable night reading</string>
     <string name="more_settings_title">Settings</string>
-    <string name="more_settings_desc">Ad block, data saver, app lock &amp; search engine</string>
+    <string name="more_settings_desc">Ad block, data saver, app lock, language &amp; search</string>
 
     <!-- Saved pages / History / Downloads -->
     <string name="saved_title">Saved pages</string>
@@ -146,4 +146,10 @@
     <string name="download_open">Open</string>
     <string name="download_share">Share</string>
     <string name="download_file_missing">File not found or deleted</string>
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_english">English (Default)</string>
+    <string name="settings_language_bangla">বাংলা (Bangla)</string>
+    <string name="error_startup_title">Could not open Home</string>
+    <string name="error_startup_default">Could not initialize browser.</string>
+    <string name="error_startup_retry">Retry</string>
 </resources>

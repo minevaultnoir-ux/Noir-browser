@@ -1,149 +1,155 @@
 <resources>
     <string name="app_name">Noir Browser</string>
-    <string name="app_name_display">নোয়ার ব্রাউজার</string>
-    <string name="app_tagline">সহজ, দ্রুত ও হালকা ব্রাউজার</string>
+    <string name="app_name_display">Noir Browser</string>
+    <string name="app_tagline">Simple, fast &amp; lightweight browser</string>
 
     <!-- Language switcher -->
-    <string name="lang_switch_button">English</string>
-    <string name="cd_switch_language">ভাষা পরিবর্তন করুন</string>
+    <string name="lang_switch_button">বাংলা</string>
+    <string name="cd_switch_language">Switch language</string>
 
     <!-- Home -->
-    <string name="search_placeholder">এখানে লিখে খুঁজুন</string>
-    <string name="search_go">খুঁজুন</string>
-    <string name="shortcuts_title">দ্রুত প্রবেশ</string>
-    <string name="shortcuts_hint">ধরে রাখলে বদলানো বা মোছা যাবে</string>
+    <string name="search_placeholder">Type here to search</string>
+    <string name="search_go">Go</string>
+    <string name="shortcuts_title">Shortcuts</string>
+    <string name="shortcuts_hint">Long press to edit or remove</string>
     <string name="shortcut_google">Google</string>
     <string name="shortcut_youtube">YouTube</string>
     <string name="shortcut_facebook">Facebook</string>
-    <string name="shortcut_news">খবর</string>
-    <string name="shortcut_cricket">ক্রিকেট</string>
-    <string name="shortcut_add">যোগ করুন</string>
-    <string name="private_home_badge">গোপন ব্রাউজিং চালু আছে</string>
-    <string name="private_home_desc">কোনো হিস্ট্রি সেভ হবে না। বন্ধ করলে কুকি ও ক্যাশ মুছে যাবে।</string>
+    <string name="shortcut_news">News</string>
+    <string name="shortcut_cricket">Cricket</string>
+    <string name="shortcut_add">Add</string>
+    <string name="private_home_badge">Private browsing is ON</string>
+    <string name="private_home_desc">History will not be saved. Cookies and cache clear when closed.</string>
 
     <!-- Shortcut dialogs -->
-    <string name="shortcut_add_title">নতুন শর্টকাট যোগ করুন</string>
-    <string name="shortcut_edit_title">শর্টকাট পরিবর্তন করুন</string>
-    <string name="shortcut_name_label">নাম</string>
-    <string name="shortcut_url_label">ওয়েব ঠিকানা (URL)</string>
-    <string name="shortcut_save">সেভ করুন</string>
-    <string name="shortcut_delete">মুছে ফেলুন</string>
-    <string name="shortcut_cancel">বাতিল</string>
+    <string name="shortcut_add_title">Add shortcut</string>
+    <string name="shortcut_edit_title">Edit shortcut</string>
+    <string name="shortcut_name_label">Name</string>
+    <string name="shortcut_url_label">Website address (URL)</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_delete">Remove</string>
+    <string name="shortcut_cancel">Cancel</string>
 
     <!-- Bottom bar -->
-    <string name="nav_back">পেছনে</string>
-    <string name="nav_home">হোম</string>
-    <string name="nav_pages">খোলা পেজ</string>
-    <string name="nav_more">আরও</string>
+    <string name="nav_back">Back</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_pages">Open pages</string>
+    <string name="nav_more">More</string>
 
     <!-- Address bar & web page -->
-    <string name="cd_secure_lock">নিরাপদ HTTPS সংযোগ</string>
-    <string name="cd_insecure_lock">অনিরাপদ বা সমস্যাযুক্ত সংযোগ</string>
-    <string name="cd_reload_page">পেজ আবার লোড করুন</string>
-    <string name="cd_stop_loading">লোডিং বন্ধ করুন</string>
-    <string name="address_edit_title">ঠিকানা বা খোঁজার শব্দ</string>
-    <string name="error_title">পেজটি লোড হয়নি</string>
-    <string name="error_ssl_title">নিরাপত্তা সার্টিফিকেটে সমস্যা</string>
-    <string name="error_safe_browsing_title">সতর্কতা: ঝুঁকিপূর্ণ পেজ</string>
-    <string name="error_retry">আবার চেষ্টা করুন</string>
-    <string name="error_open_browser">অন্য ব্রাউজারে খুলুন</string>
-    <string name="crash_title">পেজটি হঠাৎ বন্ধ হয়েছিল</string>
-    <string name="crash_desc">অ্যাপ চালু আছে। আবার লোড করতে নিচে চাপুন।</string>
-    <string name="external_app_title">অন্য অ্যাপ খুলবেন?</string>
-    <string name="external_app_desc">%1$s এই লিংকটি (%2$s:) অন্য অ্যাপে খুলতে চায়।</string>
-    <string name="external_app_open">খুলুন</string>
+    <string name="cd_secure_lock">Secure HTTPS connection</string>
+    <string name="cd_insecure_lock">Insecure or blocked connection</string>
+    <string name="cd_reload_page">Reload page</string>
+    <string name="cd_stop_loading">Stop loading</string>
+    <string name="address_edit_title">Web address or search</string>
+    <string name="error_title">Page did not load</string>
+    <string name="error_ssl_title">Security certificate error</string>
+    <string name="error_safe_browsing_title">Warning: Unsafe page</string>
+    <string name="error_retry">Try again</string>
+    <string name="error_open_browser">Open in browser</string>
+    <string name="crash_title">This page stopped unexpectedly</string>
+    <string name="crash_desc">The app is still open. Tap below to reload the page.</string>
+    <string name="external_app_title">Open another app?</string>
+    <string name="external_app_desc">%1$s wants to open a %2$s: link in another app.</string>
+    <string name="external_app_open">Open</string>
 
     <!-- Open pages -->
-    <string name="pages_title">খোলা পেজ</string>
-    <string name="pages_empty">এখনো কোনো পেজ খোলা নেই</string>
-    <string name="pages_new_button">+ নতুন পেজ খুলুন</string>
-    <string name="pages_close">বন্ধ করুন</string>
-    <string name="pages_private_label">গোপন</string>
-    <string name="pages_new_title">নতুন পেজ</string>
-    <string name="pages_count_format">%1$dটি খোলা পেজ</string>
+    <string name="pages_title">Open pages</string>
+    <string name="pages_empty">No open pages yet</string>
+    <string name="pages_new_button">+ Open new page</string>
+    <string name="pages_close">Close</string>
+    <string name="pages_private_label">Private</string>
+    <string name="pages_new_title">New page</string>
+    <string name="pages_count_format">%1$d open pages</string>
 
     <!-- More menu (exact requested order) -->
-    <string name="more_title">আরও অপশন</string>
-    <string name="more_desktop_title">ডেস্কটপ সাইট</string>
-    <string name="more_desktop_desc">কম্পিউটারের মতো বড় করে পেজ দেখুন</string>
-    <string name="more_translate_title">বাংলায় পড়ুন</string>
-    <string name="more_translate_desc">Google Translate দিয়ে পেজটি বাংলায় খুলুন</string>
-    <string name="more_save_title">পেজ রেখে দিন</string>
-    <string name="more_save_desc">বুকমার্ক করুন ও রাখা পেজগুলো দেখুন</string>
-    <string name="more_downloads_title">ডাউনলোড</string>
-    <string name="more_downloads_desc">ডাউনলোড করা ফাইলগুলোর তালিকা</string>
-    <string name="more_history_title">আগে যা দেখেছেন</string>
-    <string name="more_history_desc">আগের ভিজিট করা পেজ দেখুন বা মুছুন</string>
-    <string name="more_private_title">গোপনে দেখুন</string>
-    <string name="more_private_desc">হিস্ট্রি সেভ হবে না, বন্ধে কুকি ও ক্যাশ মুছবে</string>
-    <string name="more_night_title">রাতের রং</string>
-    <string name="more_night_desc">চোখের আরামের জন্য নরম অন্ধকার রং</string>
-    <string name="more_settings_title">সেটিংস</string>
-    <string name="more_settings_desc">অ্যাড ব্লক, ডেটা সেভার, অ্যাপ লক ও সার্চ ইঞ্জিন</string>
+    <string name="more_title">More</string>
+    <string name="more_desktop_title">Desktop site</string>
+    <string name="more_desktop_desc">View websites in computer layout</string>
+    <string name="more_translate_title">Translate to Bangla</string>
+    <string name="more_translate_desc">Open current page in Google Translate</string>
+    <string name="more_save_title">Save page</string>
+    <string name="more_save_desc">Bookmark and view saved pages</string>
+    <string name="more_downloads_title">Downloads</string>
+    <string name="more_downloads_desc">Files downloaded with Android DownloadManager</string>
+    <string name="more_history_title">History</string>
+    <string name="more_history_desc">Pages you visited earlier</string>
+    <string name="more_private_title">Private browsing</string>
+    <string name="more_private_desc">No history saved; clears cookies &amp; cache on close</string>
+    <string name="more_night_title">Night mode</string>
+    <string name="more_night_desc">Soft dark colors for comfortable night reading</string>
+    <string name="more_settings_title">Settings</string>
+    <string name="more_settings_desc">Ad block, data saver, app lock, language &amp; search</string>
 
     <!-- Saved pages / History / Downloads -->
-    <string name="saved_title">রাখা পেজ (বুকমার্ক)</string>
-    <string name="saved_add_current">বর্তমান পেজটি সেভ করুন</string>
-    <string name="saved_already">এই পেজটি ইতিমধ্যে সেভ করা আছে</string>
-    <string name="saved_empty">এখনো কোনো পেজ সেভ করা হয়নি</string>
-    <string name="history_title">আগে যা দেখেছেন</string>
-    <string name="history_clear_all">সব মুছুন</string>
-    <string name="history_empty">কোনো হিস্ট্রি নেই</string>
-    <string name="downloads_title">ডাউনলোড</string>
-    <string name="downloads_empty">এখনো কোনো ডাউনলোড হয়নি</string>
-    <string name="downloads_open_system">ফোনের Downloads অ্যাপ খুলুন</string>
-    <string name="download_started">ডাউনলোড শুরু হয়েছে: %1$s</string>
-    <string name="download_blocked_http">অনিরাপদ HTTP ডাউনলোড বন্ধ করা হয়েছে</string>
-    <string name="download_failed">ডাউনলোড শুরু করা যায়নি</string>
+    <string name="saved_title">Saved pages</string>
+    <string name="saved_add_current">Save current page</string>
+    <string name="saved_already">This page is already saved</string>
+    <string name="saved_empty">No saved pages yet</string>
+    <string name="history_title">History</string>
+    <string name="history_clear_all">Clear all</string>
+    <string name="history_empty">No history yet</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">No downloads yet</string>
+    <string name="downloads_open_system">Open phone Downloads app</string>
+    <string name="download_started">Download started: %1$s</string>
+    <string name="download_blocked_http">Blocked insecure HTTP download</string>
+    <string name="download_failed">Could not start download</string>
 
     <!-- Settings -->
-    <string name="settings_title">সেটিংস</string>
-    <string name="settings_adblock_title">অ্যাড ব্লক</string>
-    <string name="settings_adblock_desc">পরিচিত কিছু বিজ্ঞাপন ও ট্র্যাকার ডোমেইন ব্লক করে (YouTube ভিডিও অ্যাড থাকতে পারে)</string>
-    <string name="settings_datasaver_title">ডেটা সেভার</string>
-    <string name="settings_datasaver_desc">ইন্টারনেট বাঁচাতে ওয়েবপেজের ছবি লোড করবে না</string>
-    <string name="settings_applock_title">অ্যাপ লক (ফিঙ্গারপ্রিন্ট)</string>
-    <string name="settings_applock_desc">ব্রাউজার খোলার সময় ফিঙ্গারপ্রিন্ট বা পিন চাইবে</string>
-    <string name="settings_clear_title">ডেটা মুছুন</string>
-    <string name="settings_clear_desc">হিস্ট্রি, কুকি, ক্যাশ ও সেভ করা ফর্ম ডেটা মুছুন</string>
-    <string name="settings_search_title">ডিফল্ট সার্চ ইঞ্জিন</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_adblock_title">Ad block</string>
+    <string name="settings_adblock_desc">Blocks a small local list of ad &amp; tracker domains (YouTube video ads may still appear)</string>
+    <string name="settings_datasaver_title">Data saver</string>
+    <string name="settings_datasaver_desc">Do not load website images to save mobile data</string>
+    <string name="settings_applock_title">App lock (Fingerprint)</string>
+    <string name="settings_applock_desc">Ask for fingerprint or screen lock when opening</string>
+    <string name="settings_clear_title">Clear data</string>
+    <string name="settings_clear_desc">Remove history, cookies, cache and temporary data</string>
+    <string name="settings_search_title">Default search engine</string>
     <string name="settings_search_google">Google</string>
     <string name="settings_search_duckduckgo">DuckDuckGo</string>
     <string name="settings_search_bing">Bing</string>
 
     <!-- App lock -->
-    <string name="lock_title">Noir Browser লক করা আছে</string>
-    <string name="lock_desc">খোলার জন্য ফিঙ্গারপ্রিন্ট বা ফোনের লক ব্যবহার করুন</string>
-    <string name="lock_button">আনলক করুন</string>
-    <string name="lock_unavailable">এই ফোনে কোনো লক বা ফিঙ্গারপ্রিন্ট সেট করা নেই</string>
+    <string name="lock_title">Noir Browser is locked</string>
+    <string name="lock_desc">Use your fingerprint or phone lock to open</string>
+    <string name="lock_button">Unlock</string>
+    <string name="lock_unavailable">No screen lock or fingerprint is set on this phone</string>
 
     <!-- Clear data dialog -->
-    <string name="clear_dialog_title">সব ব্রাউজিং ডেটা মুছবেন?</string>
-    <string name="clear_dialog_desc">হিস্ট্রি, কুকি, ক্যাশ এবং অস্থায়ী ওয়েব ডেটা মুছে যাবে। আপনার শর্টকাট ও রাখা পেজগুলো থাকবে।</string>
-    <string name="clear_dialog_confirm">হ্যাঁ, মুছুন</string>
+    <string name="clear_dialog_title">Clear all browsing data?</string>
+    <string name="clear_dialog_desc">History, cookies, cache and temporary web data will be cleared. Shortcuts and saved pages remain.</string>
+    <string name="clear_dialog_confirm">Clear data</string>
 
     <!-- Feedback toasts -->
-    <string name="msg_page_saved">পেজটি সেভ করা হয়েছে</string>
-    <string name="msg_page_removed">বুকমার্ক থেকে সরানো হয়েছে</string>
-    <string name="msg_data_cleared">ব্রাউজিং ডেটা মুছে ফেলা হয়েছে</string>
-    <string name="msg_history_cleared">সব হিস্ট্রি মুছে ফেলা হয়েছে</string>
-    <string name="msg_private_on">গোপন ব্রাউজিং চালু হয়েছে</string>
-    <string name="msg_private_off">গোপন ব্রাউজিং বন্ধ — কুকি ও ক্যাশ মুছে ফেলা হয়েছে</string>
-    <string name="msg_open_page_first">আগে একটি ওয়েবপেজ খুলুন</string>
-    <string name="msg_popup_blocked">পপআপ ব্লক করা হয়েছে</string>
-    <string name="msg_close">বন্ধ</string>
-    <string name="msg_no_app">এই কাজের জন্য কোনো অ্যাপ পাওয়া যায়নি</string>
-    <string name="cd_forward_page">পরের পেজে যান</string>
-    <string name="error_no_internet_title">ইন্টারনেট সংযোগ নেই</string>
-    <string name="error_timeout_title">সংযোগের সময় শেষ হয়েছে</string>
-    <string name="error_host_title">ওয়েবসাইটটি পাওয়া যায়নি</string>
-    <string name="download_completed">ডাউনলোড শেষ: %1$s</string>
-    <string name="download_duplicate">এই ডাউনলোডটি ইতিমধ্যে শুরু হয়েছে</string>
-    <string name="download_status_running">ডাউনলোড হচ্ছে…</string>
-    <string name="download_status_paused">বিরতিতে আছে</string>
-    <string name="download_status_success">সম্পন্ন</string>
-    <string name="download_status_failed">ব্যর্থ</string>
-    <string name="download_open">খুলুন</string>
-    <string name="download_share">শেয়ার</string>
-    <string name="download_file_missing">ফাইলটি পাওয়া যায়নি বা মুছে ফেলা হয়েছে</string>
+    <string name="msg_page_saved">Page saved</string>
+    <string name="msg_page_removed">Removed from saved pages</string>
+    <string name="msg_data_cleared">Browsing data cleared</string>
+    <string name="msg_history_cleared">History cleared</string>
+    <string name="msg_private_on">Private browsing turned ON</string>
+    <string name="msg_private_off">Private browsing OFF — cookies &amp; cache cleared</string>
+    <string name="msg_open_page_first">Open a web page first</string>
+    <string name="msg_popup_blocked">Popup blocked</string>
+    <string name="msg_close">Close</string>
+    <string name="msg_no_app">No app found for this action</string>
+    <string name="cd_forward_page">Go forward</string>
+    <string name="error_no_internet_title">No internet connection</string>
+    <string name="error_timeout_title">Connection timed out</string>
+    <string name="error_host_title">Website not found</string>
+    <string name="download_completed">Download complete: %1$s</string>
+    <string name="download_duplicate">This download is already starting</string>
+    <string name="download_status_running">Downloading…</string>
+    <string name="download_status_paused">Paused</string>
+    <string name="download_status_success">Completed</string>
+    <string name="download_status_failed">Failed</string>
+    <string name="download_open">Open</string>
+    <string name="download_share">Share</string>
+    <string name="download_file_missing">File not found or deleted</string>
+    <string name="settings_language_title">Language</string>
+    <string name="settings_language_english">English (Default)</string>
+    <string name="settings_language_bangla">বাংলা (Bangla)</string>
+    <string name="error_startup_title">Could not open Home</string>
+    <string name="error_startup_default">Could not initialize browser.</string>
+    <string name="error_startup_retry">Retry</string>
 </resources>
