@@ -1,0 +1,6 @@
+{
+  "name": "Nocturne",
+  "description": "A personal full-screen card-based Android browser with radial thumb wheel navigation, split screen, linked canvas notes, local ad blocking, and warm night mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

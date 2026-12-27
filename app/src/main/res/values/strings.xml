@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Nocturne</string>
+    <string name="cd_floating_orb">Open thumb wheel menu</string>
+    <string name="cd_close_overlay">Close overlay</string>
+    <string name="cd_lock_secure">Secure HTTPS connection</string>
+    <string name="cd_lock_insecure">Insecure HTTP connection</string>
+    <string name="cd_drag_handle">Drag to resize split screen</string>
+    <string name="cd_card_countdown">Time remaining before unkept card expires</string>
+</resources>
