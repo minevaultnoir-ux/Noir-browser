@@ -1,0 +1,136 @@
+<resources>
+    <string name="app_name">Noir Browser</string>
+    <string name="app_name_display">Noir Browser</string>
+    <string name="app_tagline">Simple, fast &amp; lightweight browser</string>
+
+    <!-- Language switcher -->
+    <string name="lang_switch_button">বাংলা</string>
+    <string name="cd_switch_language">Switch language</string>
+
+    <!-- Home -->
+    <string name="search_placeholder">Type here to search</string>
+    <string name="search_go">Go</string>
+    <string name="shortcuts_title">Shortcuts</string>
+    <string name="shortcuts_hint">Long press to edit or remove</string>
+    <string name="shortcut_google">Google</string>
+    <string name="shortcut_youtube">YouTube</string>
+    <string name="shortcut_facebook">Facebook</string>
+    <string name="shortcut_news">News</string>
+    <string name="shortcut_cricket">Cricket</string>
+    <string name="shortcut_add">Add</string>
+    <string name="private_home_badge">Private browsing is ON</string>
+    <string name="private_home_desc">History will not be saved. Cookies and cache clear when closed.</string>
+
+    <!-- Shortcut dialogs -->
+    <string name="shortcut_add_title">Add shortcut</string>
+    <string name="shortcut_edit_title">Edit shortcut</string>
+    <string name="shortcut_name_label">Name</string>
+    <string name="shortcut_url_label">Website address (URL)</string>
+    <string name="shortcut_save">Save</string>
+    <string name="shortcut_delete">Remove</string>
+    <string name="shortcut_cancel">Cancel</string>
+
+    <!-- Bottom bar -->
+    <string name="nav_back">Back</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_pages">Open pages</string>
+    <string name="nav_more">More</string>
+
+    <!-- Address bar & web page -->
+    <string name="cd_secure_lock">Secure HTTPS connection</string>
+    <string name="cd_insecure_lock">Insecure or blocked connection</string>
+    <string name="cd_reload_page">Reload page</string>
+    <string name="cd_stop_loading">Stop loading</string>
+    <string name="address_edit_title">Web address or search</string>
+    <string name="error_title">Page did not load</string>
+    <string name="error_ssl_title">Security certificate error</string>
+    <string name="error_safe_browsing_title">Warning: Unsafe page</string>
+    <string name="error_retry">Try again</string>
+    <string name="error_open_browser">Open in browser</string>
+    <string name="crash_title">This page stopped unexpectedly</string>
+    <string name="crash_desc">The app is still open. Tap below to reload the page.</string>
+    <string name="external_app_title">Open another app?</string>
+    <string name="external_app_desc">%1$s wants to open a %2$s: link in another app.</string>
+    <string name="external_app_open">Open</string>
+
+    <!-- Open pages -->
+    <string name="pages_title">Open pages</string>
+    <string name="pages_empty">No open pages yet</string>
+    <string name="pages_new_button">+ Open new page</string>
+    <string name="pages_close">Close</string>
+    <string name="pages_private_label">Private</string>
+    <string name="pages_new_title">New page</string>
+    <string name="pages_count_format">%1$d open pages</string>
+
+    <!-- More menu (exact requested order) -->
+    <string name="more_title">More</string>
+    <string name="more_desktop_title">Desktop site</string>
+    <string name="more_desktop_desc">View websites in computer layout</string>
+    <string name="more_translate_title">Translate to Bangla</string>
+    <string name="more_translate_desc">Open current page in Google Translate</string>
+    <string name="more_save_title">Save page</string>
+    <string name="more_save_desc">Bookmark and view saved pages</string>
+    <string name="more_downloads_title">Downloads</string>
+    <string name="more_downloads_desc">Files downloaded with Android DownloadManager</string>
+    <string name="more_history_title">History</string>
+    <string name="more_history_desc">Pages you visited earlier</string>
+    <string name="more_private_title">Private browsing</string>
+    <string name="more_private_desc">No history saved; clears cookies &amp; cache on close</string>
+    <string name="more_night_title">Night mode</string>
+    <string name="more_night_desc">Soft dark colors for comfortable night reading</string>
+    <string name="more_settings_title">Settings</string>
+    <string name="more_settings_desc">Ad block, data saver, app lock &amp; search engine</string>
+
+    <!-- Saved pages / History / Downloads -->
+    <string name="saved_title">Saved pages</string>
+    <string name="saved_add_current">Save current page</string>
+    <string name="saved_already">This page is already saved</string>
+    <string name="saved_empty">No saved pages yet</string>
+    <string name="history_title">History</string>
+    <string name="history_clear_all">Clear all</string>
+    <string name="history_empty">No history yet</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_empty">No downloads yet</string>
+    <string name="downloads_open_system">Open phone Downloads app</string>
+    <string name="download_started">Download started: %1$s</string>
+    <string name="download_blocked_http">Blocked insecure HTTP download</string>
+    <string name="download_failed">Could not start download</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_adblock_title">Ad block</string>
+    <string name="settings_adblock_desc">Blocks a small local list of ad &amp; tracker domains (YouTube video ads may still appear)</string>
+    <string name="settings_datasaver_title">Data saver</string>
+    <string name="settings_datasaver_desc">Do not load website images to save mobile data</string>
+    <string name="settings_applock_title">App lock (Fingerprint)</string>
+    <string name="settings_applock_desc">Ask for fingerprint or screen lock when opening</string>
+    <string name="settings_clear_title">Clear data</string>
+    <string name="settings_clear_desc">Remove history, cookies, cache and temporary data</string>
+    <string name="settings_search_title">Default search engine</string>
+    <string name="settings_search_google">Google</string>
+    <string name="settings_search_duckduckgo">DuckDuckGo</string>
+    <string name="settings_search_bing">Bing</string>
+
+    <!-- App lock -->
+    <string name="lock_title">Noir Browser is locked</string>
+    <string name="lock_desc">Use your fingerprint or phone lock to open</string>
+    <string name="lock_button">Unlock</string>
+    <string name="lock_unavailable">No screen lock or fingerprint is set on this phone</string>
+
+    <!-- Clear data dialog -->
+    <string name="clear_dialog_title">Clear all browsing data?</string>
+    <string name="clear_dialog_desc">History, cookies, cache and temporary web data will be cleared. Shortcuts and saved pages remain.</string>
+    <string name="clear_dialog_confirm">Clear data</string>
+
+    <!-- Feedback toasts -->
+    <string name="msg_page_saved">Page saved</string>
+    <string name="msg_page_removed">Removed from saved pages</string>
+    <string name="msg_data_cleared">Browsing data cleared</string>
+    <string name="msg_history_cleared">History cleared</string>
+    <string name="msg_private_on">Private browsing turned ON</string>
+    <string name="msg_private_off">Private browsing OFF — cookies &amp; cache cleared</string>
+    <string name="msg_open_page_first">Open a web page first</string>
+    <string name="msg_popup_blocked">Popup blocked</string>
+    <string name="msg_close">Close</string>
+    <string name="msg_no_app">No app found for this action</string>
+</resources>

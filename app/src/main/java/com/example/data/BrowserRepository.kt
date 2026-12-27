@@ -7,37 +7,36 @@ class BrowserRepository(
     private val db: BrowserDatabase,
     private val preferences: BrowserPreferences
 ) {
-    val cards: Flow<List<CardEntity>> = db.cardDao().observeAll()
-    val groups: Flow<List<GroupEntity>> = db.groupDao().observeAll()
-    val notes: Flow<List<NoteEntity>> = db.noteDao().observeAll()
-    val history: Flow<List<HistoryEntity>> = db.historyDao().observeAll()
+    val shortcuts: Flow<List<ShortcutEntity>> = db.shortcutDao().observeAll()
     val bookmarks: Flow<List<BookmarkEntity>> = db.bookmarkDao().observeAll()
-    val siteSettings: Flow<List<SiteSettingEntity>> = db.siteSettingDao().observeAll()
-    val prefs: StateFlow<UserPrefs> = preferences.state
+    val history: Flow<List<HistoryEntity>> = db.historyDao().observeAll()
+    val downloads: Flow<List<DownloadEntity>> = db.downloadDao().observeAll()
+    val prefs: StateFlow<BrowserPrefs> = preferences.state
 
-    suspend fun getAllCards(): List<CardEntity> = db.cardDao().getAll()
-    suspend fun getCardById(id: String): CardEntity? = db.cardDao().getById(id)
-    suspend fun upsertCard(card: CardEntity) = db.cardDao().upsert(card)
-    suspend fun upsertCards(cards: List<CardEntity>) = db.cardDao().upsertAll(cards)
-    suspend fun deleteCard(id: String) = db.cardDao().deleteById(id)
-    suspend fun clearCards() = db.cardDao().clearAll()
+    suspend fun ensureDefaultShortcuts() {
+        if (db.shortcutDao().count() == 0) {
+            db.shortcutDao().upsertAll(defaultShortcuts())
+        }
+    }
 
-    suspend fun getAllGroups(): List<GroupEntity> = db.groupDao().getAll()
-    suspend fun upsertGroup(group: GroupEntity) = db.groupDao().upsert(group)
-    suspend fun upsertGroups(groups: List<GroupEntity>) = db.groupDao().upsertAll(groups)
-    suspend fun deleteGroup(id: String) = db.groupDao().deleteById(id)
-    suspend fun clearGroups() = db.groupDao().clearAll()
+    suspend fun upsertShortcut(shortcut: ShortcutEntity) = db.shortcutDao().upsert(shortcut)
+    suspend fun deleteShortcut(id: String) = db.shortcutDao().deleteById(id)
 
-    suspend fun getAllNotes(): List<NoteEntity> = db.noteDao().getAll()
-    suspend fun upsertNote(note: NoteEntity) = db.noteDao().upsert(note)
-    suspend fun upsertNotes(notes: List<NoteEntity>) = db.noteDao().upsertAll(notes)
-    suspend fun deleteNote(id: String) = db.noteDao().deleteById(id)
-    suspend fun clearNotes() = db.noteDao().clearAll()
+    suspend fun saveBookmark(url: String, title: String) {
+        if (!UrlUtils.isSafeHttpUrl(url)) return
+        db.bookmarkDao().upsert(
+            BookmarkEntity(
+                url = url,
+                title = title.ifBlank { UrlUtils.displayDomain(url) },
+                createdAt = System.currentTimeMillis()
+            )
+        )
+    }
+    suspend fun deleteBookmark(url: String) = db.bookmarkDao().deleteByUrl(url)
 
-    suspend fun getAllHistory(): List<HistoryEntity> = db.historyDao().getAll()
     suspend fun addHistory(url: String, title: String) {
-        if (url.isBlank() || (!url.startsWith("http://") && !url.startsWith("https://"))) return
-        val domain = UrlUtils.extractHost(url) ?: url
+        if (!UrlUtils.isSafeHttpUrl(url)) return
+        val domain = UrlUtils.displayDomain(url)
         db.historyDao().insert(
             HistoryEntity(
                 url = url,
@@ -50,48 +49,26 @@ class BrowserRepository(
     suspend fun deleteHistoryItem(id: Long) = db.historyDao().deleteById(id)
     suspend fun clearHistory() = db.historyDao().clearAll()
 
-    suspend fun getAllBookmarks(): List<BookmarkEntity> = db.bookmarkDao().getAll()
-    suspend fun upsertBookmark(bookmark: BookmarkEntity) = db.bookmarkDao().upsert(bookmark)
-    suspend fun upsertBookmarks(bookmarks: List<BookmarkEntity>) = db.bookmarkDao().upsertAll(bookmarks)
-    suspend fun deleteBookmark(url: String) = db.bookmarkDao().deleteByUrl(url)
-    suspend fun clearBookmarks() = db.bookmarkDao().clearAll()
-
-    suspend fun getAllSiteSettings(): List<SiteSettingEntity> = db.siteSettingDao().getAll()
-    suspend fun setSiteAdBlock(host: String, enabled: Boolean) {
-        val clean = host.trim().lowercase()
-        if (clean.isEmpty()) return
-        db.siteSettingDao().upsert(
-            SiteSettingEntity(host = clean, adBlockEnabled = enabled, updatedAt = System.currentTimeMillis())
+    suspend fun recordDownload(fileName: String, url: String) {
+        db.downloadDao().insert(
+            DownloadEntity(fileName = fileName, url = url, createdAt = System.currentTimeMillis())
         )
     }
-    suspend fun clearSiteSettings() = db.siteSettingDao().clearAll()
+    suspend fun clearDownloads() = db.downloadDao().clearAll()
 
+    fun setLanguage(lang: String) = preferences.setLanguage(lang)
+    fun setDesktopSite(enabled: Boolean) = preferences.setDesktopSite(enabled)
     fun setNightMode(enabled: Boolean) = preferences.setNightMode(enabled)
-    fun setNightDimIntensity(intensity: Float) = preferences.setNightDimIntensity(intensity)
-    fun setGlobalAdBlock(enabled: Boolean) = preferences.setGlobalAdBlock(enabled)
-    fun setOrbPosition(onRight: Boolean, yFraction: Float) = preferences.setOrbPosition(onRight, yFraction)
-    fun markGuideSeen(seen: Boolean = true) = preferences.markGuideSeen(seen)
+    fun setAdBlock(enabled: Boolean) = preferences.setAdBlock(enabled)
+    fun setDataSaver(enabled: Boolean) = preferences.setDataSaver(enabled)
+    fun setAppLock(enabled: Boolean) = preferences.setAppLock(enabled)
+    fun setSearchEngine(engine: SearchEngine) = preferences.setSearchEngine(engine)
 
-    suspend fun replaceAllFromBackup(snapshot: BackupSnapshot) {
-        db.cardDao().clearAll()
-        db.groupDao().clearAll()
-        db.noteDao().clearAll()
-        db.bookmarkDao().clearAll()
-        db.historyDao().clearAll()
-        db.siteSettingDao().clearAll()
-
-        if (snapshot.groups.isNotEmpty()) db.groupDao().upsertAll(snapshot.groups)
-        if (snapshot.cards.isNotEmpty()) db.cardDao().upsertAll(snapshot.cards)
-        if (snapshot.notes.isNotEmpty()) db.noteDao().upsertAll(snapshot.notes)
-        if (snapshot.bookmarks.isNotEmpty()) db.bookmarkDao().upsertAll(snapshot.bookmarks)
-        if (snapshot.history.isNotEmpty()) db.historyDao().insertAll(snapshot.history)
-        if (snapshot.siteSettings.isNotEmpty()) db.siteSettingDao().upsertAll(snapshot.siteSettings)
-
-        preferences.applyRestored(
-            nightMode = snapshot.nightMode,
-            globalAdBlockEnabled = snapshot.globalAdBlockEnabled,
-            orbOnRight = snapshot.orbOnRight,
-            orbYFraction = snapshot.orbYFraction
-        )
-    }
+    private fun defaultShortcuts(): List<ShortcutEntity> = listOf(
+        ShortcutEntity("google", "Google", "https://www.google.com", "google", 0),
+        ShortcutEntity("youtube", "YouTube", "https://m.youtube.com", "youtube", 1),
+        ShortcutEntity("facebook", "Facebook", "https://m.facebook.com", "facebook", 2),
+        ShortcutEntity("news", "News", "https://www.bbc.com/bengali", "news", 3),
+        ShortcutEntity("cricket", "Cricket", "https://www.espncricinfo.com", "cricket", 4)
+    )
 }

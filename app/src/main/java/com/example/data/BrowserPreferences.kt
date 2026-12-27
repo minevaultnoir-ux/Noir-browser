@@ -6,83 +6,88 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-data class UserPrefs(
+enum class SearchEngine(val key: String, val label: String, val queryUrl: String) {
+    GOOGLE("google", "Google", "https://www.google.com/search?q="),
+    DUCKDUCKGO("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q="),
+    BING("bing", "Bing", "https://www.bing.com/search?q=");
+
+    companion object {
+        fun fromKey(key: String?): SearchEngine =
+            entries.firstOrNull { it.key == key } ?: GOOGLE
+    }
+}
+
+data class BrowserPrefs(
+    val language: String = "bn", // Bangla is the default
+    val desktopSite: Boolean = false,
     val nightMode: Boolean = false,
-    val nightDimIntensity: Float = 0.24f,
-    val globalAdBlockEnabled: Boolean = true,
-    val orbOnRight: Boolean = true,
-    val orbYFraction: Float = 0.72f,
-    val hasSeenGuide: Boolean = false
+    val adBlockEnabled: Boolean = true,
+    val dataSaverEnabled: Boolean = false,
+    val appLockEnabled: Boolean = false,
+    val searchEngine: SearchEngine = SearchEngine.GOOGLE
 )
 
 class BrowserPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
-    private val _state = MutableStateFlow(readState())
-    val state: StateFlow<UserPrefs> = _state.asStateFlow()
+    private val _state = MutableStateFlow(read())
+    val state: StateFlow<BrowserPrefs> = _state.asStateFlow()
 
-    private fun readState(): UserPrefs = UserPrefs(
-        nightMode = prefs.getBoolean(KEY_NIGHT_MODE, false),
-        nightDimIntensity = prefs.getFloat(KEY_NIGHT_DIM, 0.24f).coerceIn(0.08f, 0.45f),
-        globalAdBlockEnabled = prefs.getBoolean(KEY_AD_BLOCK, true),
-        orbOnRight = prefs.getBoolean(KEY_ORB_RIGHT, true),
-        orbYFraction = prefs.getFloat(KEY_ORB_Y, 0.72f).coerceIn(0.14f, 0.86f),
-        hasSeenGuide = prefs.getBoolean(KEY_SEEN_GUIDE, false)
+    private fun read(): BrowserPrefs = BrowserPrefs(
+        language = prefs.getString(KEY_LANG, "bn") ?: "bn",
+        desktopSite = prefs.getBoolean(KEY_DESKTOP, false),
+        nightMode = prefs.getBoolean(KEY_NIGHT, false),
+        adBlockEnabled = prefs.getBoolean(KEY_AD_BLOCK, true),
+        dataSaverEnabled = prefs.getBoolean(KEY_DATA_SAVER, false),
+        appLockEnabled = prefs.getBoolean(KEY_APP_LOCK, false),
+        searchEngine = SearchEngine.fromKey(prefs.getString(KEY_SEARCH_ENGINE, "google"))
     )
 
+    fun setLanguage(lang: String) {
+        val code = if (lang == "en") "en" else "bn"
+        prefs.edit().putString(KEY_LANG, code).apply()
+        _state.value = _state.value.copy(language = code)
+    }
+
+    fun setDesktopSite(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DESKTOP, enabled).apply()
+        _state.value = _state.value.copy(desktopSite = enabled)
+    }
+
     fun setNightMode(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_NIGHT_MODE, enabled).apply()
+        prefs.edit().putBoolean(KEY_NIGHT, enabled).apply()
         _state.value = _state.value.copy(nightMode = enabled)
     }
 
-    fun setNightDimIntensity(intensity: Float) {
-        val clamped = intensity.coerceIn(0.08f, 0.45f)
-        prefs.edit().putFloat(KEY_NIGHT_DIM, clamped).apply()
-        _state.value = _state.value.copy(nightDimIntensity = clamped)
-    }
-
-    fun setGlobalAdBlock(enabled: Boolean) {
+    fun setAdBlock(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AD_BLOCK, enabled).apply()
-        _state.value = _state.value.copy(globalAdBlockEnabled = enabled)
+        _state.value = _state.value.copy(adBlockEnabled = enabled)
     }
 
-    fun setOrbPosition(onRight: Boolean, yFraction: Float) {
-        val clamped = yFraction.coerceIn(0.14f, 0.86f)
-        prefs.edit()
-            .putBoolean(KEY_ORB_RIGHT, onRight)
-            .putFloat(KEY_ORB_Y, clamped)
-            .apply()
-        _state.value = _state.value.copy(orbOnRight = onRight, orbYFraction = clamped)
+    fun setDataSaver(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DATA_SAVER, enabled).apply()
+        _state.value = _state.value.copy(dataSaverEnabled = enabled)
     }
 
-    fun markGuideSeen(seen: Boolean = true) {
-        prefs.edit().putBoolean(KEY_SEEN_GUIDE, seen).apply()
-        _state.value = _state.value.copy(hasSeenGuide = seen)
+    fun setAppLock(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_APP_LOCK, enabled).apply()
+        _state.value = _state.value.copy(appLockEnabled = enabled)
     }
 
-    fun applyRestored(
-        nightMode: Boolean?,
-        globalAdBlockEnabled: Boolean?,
-        orbOnRight: Boolean?,
-        orbYFraction: Float?
-    ) {
-        val editor = prefs.edit()
-        nightMode?.let { editor.putBoolean(KEY_NIGHT_MODE, it) }
-        globalAdBlockEnabled?.let { editor.putBoolean(KEY_AD_BLOCK, it) }
-        orbOnRight?.let { editor.putBoolean(KEY_ORB_RIGHT, it) }
-        orbYFraction?.let { editor.putFloat(KEY_ORB_Y, it.coerceIn(0.14f, 0.86f)) }
-        editor.apply()
-        _state.value = readState()
+    fun setSearchEngine(engine: SearchEngine) {
+        prefs.edit().putString(KEY_SEARCH_ENGINE, engine.key).apply()
+        _state.value = _state.value.copy(searchEngine = engine)
     }
 
     companion object {
-        private const val PREFS_NAME = "nocturne_prefs"
-        private const val KEY_NIGHT_MODE = "night_mode"
-        private const val KEY_NIGHT_DIM = "night_dim_intensity"
-        private const val KEY_AD_BLOCK = "global_ad_block"
-        private const val KEY_ORB_RIGHT = "orb_on_right"
-        private const val KEY_ORB_Y = "orb_y_fraction"
-        private const val KEY_SEEN_GUIDE = "has_seen_guide"
+        private const val PREFS_NAME = "poth_browser_prefs"
+        private const val KEY_LANG = "language"
+        private const val KEY_DESKTOP = "desktop_site"
+        private const val KEY_NIGHT = "night_mode"
+        private const val KEY_AD_BLOCK = "ad_block"
+        private const val KEY_DATA_SAVER = "data_saver"
+        private const val KEY_APP_LOCK = "app_lock"
+        private const val KEY_SEARCH_ENGINE = "search_engine"
     }
 }

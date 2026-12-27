@@ -8,7 +8,6 @@ import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
-import android.os.Bundle
 import android.os.Environment
 import android.os.Message
 import android.view.View
@@ -36,46 +35,77 @@ import java.util.Locale
 data class PageErrorInfo(
     val url: String,
     val message: String,
-    val code: Int,
     val isSslError: Boolean = false,
     val isSafeBrowsing: Boolean = false
 )
 
 interface WebViewCallbacks {
-    fun onPageStarted(cardId: String, url: String)
-    fun onPageFinished(cardId: String, url: String, title: String)
-    fun onTitleChanged(cardId: String, title: String)
-    fun onProgressChanged(cardId: String, progress: Int)
-    fun onHistoryStateChanged(cardId: String, canGoBack: Boolean, canGoForward: Boolean)
-    fun onPageError(cardId: String, error: PageErrorInfo)
-    fun onErrorCleared(cardId: String)
-    fun onPopupBlocked(cardId: String)
-    fun onAdBlocked(cardId: String)
-    fun onGoogleSignInDetected(cardId: String, url: String)
-    fun onExternalAppRequest(cardId: String, scheme: String, rawUri: String, sourceDomain: String)
-    fun onRendererCrashed(cardId: String, webView: WebView, didCrash: Boolean)
-    fun onDownloadStarted(message: String)
+    fun onPageStarted(tabId: String, url: String)
+    fun onPageFinished(tabId: String, url: String, title: String)
+    fun onTitleChanged(tabId: String, title: String)
+    fun onProgressChanged(tabId: String, progress: Int)
+    fun onHistoryStateChanged(tabId: String, canGoBack: Boolean, canGoForward: Boolean)
+    fun onPageError(tabId: String, error: PageErrorInfo)
+    fun onErrorCleared(tabId: String)
+    fun onScrollChanged(tabId: String, scrollY: Int, oldScrollY: Int)
+    fun onPopupBlocked(tabId: String)
+    fun onExternalAppRequest(tabId: String, scheme: String, rawUri: String, sourceDomain: String)
+    fun onRendererCrashed(tabId: String, webView: WebView)
+    fun onDownloadStarted(fileName: String, url: String)
+    fun onDownloadBlockedHttp()
+    fun onDownloadFailed()
     fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
     fun onHideFullscreen()
     fun onShowFileChooser(
         filePathCallback: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams
     ): Boolean
-    fun isAdBlockActiveForUrl(pageUrl: String?): Boolean
+    fun isAdBlockEnabled(): Boolean
+    fun isDesktopSite(): Boolean
+    fun isDataSaver(): Boolean
+    fun isNightMode(): Boolean
 }
 
 object SafeWebViewFactory {
 
+    private const val DESKTOP_UA =
+        "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+
+    private var defaultMobileUa: String? = null
+
+    fun applySettings(
+        webView: WebView,
+        desktopSite: Boolean,
+        dataSaver: Boolean
+    ) {
+        webView.settings.apply {
+            if (defaultMobileUa == null) {
+                defaultMobileUa = userAgentString
+            }
+            userAgentString = if (desktopSite) DESKTOP_UA else defaultMobileUa
+            useWideViewPort = true
+            loadWithOverviewMode = desktopSite || true
+            textZoom = if (desktopSite) 90 else 105
+            loadsImagesAutomatically = !dataSaver
+            blockNetworkImage = dataSaver
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun create(
         context: Context,
-        cardId: String,
-        savedState: Bundle?,
-        fallbackUrl: String,
+        tabId: String,
+        initialUrl: String,
+        isPrivate: Boolean,
         callbacks: WebViewCallbacks
     ): WebView {
-        val webView = WebView(context).apply {
-            setBackgroundColor(Color.parseColor("#0B0D11"))
+        val webView = object : WebView(context) {
+            override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+                super.onScrollChanged(l, t, oldl, oldt)
+                callbacks.onScrollChanged(tabId, t, oldt)
+            }
+        }.apply {
+            setBackgroundColor(if (callbacks.isNightMode()) Color.parseColor("#14171A") else Color.WHITE)
             isFocusable = true
             isFocusableInTouchMode = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -84,13 +114,12 @@ object SafeWebViewFactory {
         // Security baseline: NO JavaScript interfaces ever added.
         webView.settings.apply {
             javaScriptEnabled = true
-            domStorageEnabled = true
+            domStorageEnabled = !isPrivate
             databaseEnabled = false
             setGeolocationEnabled(false)
             @Suppress("DEPRECATION")
             saveFormData = false
 
-            // Disable file & content access to prevent local data exfiltration
             allowFileAccess = false
             allowContentAccess = false
             @Suppress("DEPRECATION")
@@ -98,67 +127,62 @@ object SafeWebViewFactory {
             @Suppress("DEPRECATION")
             allowUniversalAccessFromFileURLs = false
 
-            // Block mixed HTTP content inside HTTPS pages
             mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-
-            // Block unsolicited popups
             javaScriptCanOpenWindowsAutomatically = false
             setSupportMultipleWindows(true)
 
-            // Pinch zoom supported without default zoom buttons
             setSupportZoom(true)
             builtInZoomControls = true
             displayZoomControls = false
 
-            // Viewport & media
-            useWideViewPort = true
-            loadWithOverviewMode = true
             mediaPlaybackRequiresUserGesture = false
 
-            // Enable Safe Browsing on API 26+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 safeBrowsingEnabled = true
             }
 
-            cacheMode = WebSettings.LOAD_DEFAULT
+            cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         }
 
-        // First-party cookies allowed; third-party tracking cookies blocked
+        applySettings(
+            webView = webView,
+            desktopSite = callbacks.isDesktopSite(),
+            dataSaver = callbacks.isDataSaver()
+        )
+
         CookieManager.getInstance().apply {
-            setAcceptCookie(true)
+            setAcceptCookie(!isPrivate)
             setAcceptThirdPartyCookies(webView, false)
         }
 
-        // Hardened download listener using system DownloadManager
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             val cleanUrl = UrlUtils.stripControlChars(url.orEmpty()).trim()
             if (!UrlUtils.isSafeHttpUrl(cleanUrl)) {
-                callbacks.onDownloadStarted("Blocked unsafe download link.")
+                callbacks.onDownloadFailed()
                 return@setDownloadListener
             }
             val parsedUri = runCatching { Uri.parse(cleanUrl) }.getOrNull()
-            val isHttpsDownload = parsedUri?.scheme?.equals("https", ignoreCase = true) == true
-            if (!isHttpsDownload) {
-                callbacks.onDownloadStarted("Blocked insecure HTTP download.")
+            if (parsedUri?.scheme?.equals("https", ignoreCase = true) != true) {
+                callbacks.onDownloadBlockedHttp()
                 return@setDownloadListener
             }
-
-            val guessed = URLUtil.guessFileName(cleanUrl, contentDisposition, mimeType)
-            val safeFileName = sanitizeDownloadName(guessed)
-
+            val safeFileName = sanitizeDownloadName(
+                URLUtil.guessFileName(cleanUrl, contentDisposition, mimeType)
+            )
             runCatching {
                 val request = DownloadManager.Request(parsedUri).apply {
                     setMimeType(mimeType)
                     if (!userAgent.isNullOrBlank()) {
                         addRequestHeader("User-Agent", UrlUtils.stripControlChars(userAgent))
                     }
-                    // Only attach cookies on verified HTTPS downloads
-                    val cookies = CookieManager.getInstance().getCookie(cleanUrl)
-                    if (!cookies.isNullOrBlank()) {
-                        addRequestHeader("cookie", UrlUtils.stripControlChars(cookies))
+                    if (!isPrivate) {
+                        val cookies = CookieManager.getInstance().getCookie(cleanUrl)
+                        if (!cookies.isNullOrBlank()) {
+                            addRequestHeader("cookie", UrlUtils.stripControlChars(cookies))
+                        }
                     }
                     setTitle(safeFileName)
-                    setDescription("Downloading via Nocturne")
+                    setDescription("Noir Browser")
                     setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
@@ -168,22 +192,17 @@ object SafeWebViewFactory {
                 }
                 val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
                 dm.enqueue(request)
-                callbacks.onDownloadStarted("Downloading $safeFileName")
+                callbacks.onDownloadStarted(safeFileName, cleanUrl)
             }.onFailure {
-                callbacks.onDownloadStarted("Could not start download.")
+                callbacks.onDownloadFailed()
             }
         }
 
-        webView.webViewClient = NocturneWebViewClient(cardId, webView, callbacks)
-        webView.webChromeClient = NocturneWebChromeClient(cardId, callbacks)
+        webView.webViewClient = PothWebViewClient(tabId, webView, callbacks)
+        webView.webChromeClient = PothWebChromeClient(tabId, callbacks)
 
-        if (savedState != null) {
-            val restored = webView.restoreState(savedState)
-            if (restored == null && UrlUtils.isSafeHttpUrl(fallbackUrl)) {
-                webView.loadUrl(fallbackUrl)
-            }
-        } else if (UrlUtils.isSafeHttpUrl(fallbackUrl)) {
-            webView.loadUrl(fallbackUrl)
+        if (UrlUtils.isSafeHttpUrl(initialUrl)) {
+            webView.loadUrl(initialUrl)
         }
 
         return webView
@@ -199,43 +218,28 @@ object SafeWebViewFactory {
     }
 }
 
-private class NocturneWebViewClient(
-    private val cardId: String,
+private class PothWebViewClient(
+    private val tabId: String,
     private val webView: WebView,
     private val callbacks: WebViewCallbacks
 ) : WebViewClient() {
 
-    @Volatile
-    private var currentMainHost: String? = null
-
-    @Volatile
-    private var currentMainUrl: String? = null
+    @Volatile private var currentMainHost: String? = null
+    @Volatile private var currentMainUrl: String? = null
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url ?: return true
         val raw = UrlUtils.stripControlChars(uri.toString()).trim()
         val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
 
-        // Strictly block internal/executable schemes even when obfuscated
-        if (UrlUtils.isBlockedInternalScheme(raw)) {
-            return true
-        }
-
+        if (UrlUtils.isBlockedInternalScheme(raw)) return true
         if (scheme == "http" || scheme == "https") {
-            if (!UrlUtils.isSafeHttpUrl(raw)) return true
-            if (request.isForMainFrame && UrlUtils.isGoogleSignInUrl(raw)) {
-                callbacks.onGoogleSignInDetected(cardId, raw)
-            }
-            return false
+            return !UrlUtils.isSafeHttpUrl(raw)
         }
-
-        // Only top-level user-initiated transitions may ask to open external apps
-        if (!request.isForMainFrame) {
-            return true
-        }
+        if (!request.isForMainFrame) return true
 
         val sourceDomain = UrlUtils.displayDomain(currentMainUrl ?: view.url)
-        callbacks.onExternalAppRequest(cardId, scheme.ifBlank { "app" }, raw, sourceDomain)
+        callbacks.onExternalAppRequest(tabId, scheme.ifBlank { "app" }, raw, sourceDomain)
         return true
     }
 
@@ -243,18 +247,10 @@ private class NocturneWebViewClient(
         view: WebView,
         request: WebResourceRequest
     ): WebResourceResponse? {
-        if (request.isForMainFrame) return null
-        val pageUrl = currentMainUrl
-        if (!callbacks.isAdBlockActiveForUrl(pageUrl)) return null
-
+        if (request.isForMainFrame || !callbacks.isAdBlockEnabled()) return null
         val reqUrl = request.url?.toString() ?: return null
         if (AdBlocker.isBlocked(reqUrl, currentMainHost)) {
-            callbacks.onAdBlocked(cardId)
-            return WebResourceResponse(
-                "text/plain",
-                "utf-8",
-                ByteArrayInputStream(ByteArray(0))
-            )
+            return WebResourceResponse("text/plain", "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
         return null
     }
@@ -264,13 +260,10 @@ private class NocturneWebViewClient(
         if (!url.isNullOrBlank()) {
             currentMainUrl = url
             currentMainHost = UrlUtils.extractHost(url)
-            callbacks.onErrorCleared(cardId)
-            callbacks.onPageStarted(cardId, url)
-            if (UrlUtils.isGoogleSignInUrl(url)) {
-                callbacks.onGoogleSignInDetected(cardId, url)
-            }
+            callbacks.onErrorCleared(tabId)
+            callbacks.onPageStarted(tabId, url)
         }
-        callbacks.onHistoryStateChanged(cardId, view.canGoBack(), view.canGoForward())
+        callbacks.onHistoryStateChanged(tabId, view.canGoBack(), view.canGoForward())
     }
 
     override fun onPageFinished(view: WebView, url: String?) {
@@ -279,9 +272,9 @@ private class NocturneWebViewClient(
         if (finalUrl.isNotBlank()) {
             currentMainUrl = finalUrl
             currentMainHost = UrlUtils.extractHost(finalUrl)
-            callbacks.onPageFinished(cardId, finalUrl, view.title.orEmpty())
+            callbacks.onPageFinished(tabId, finalUrl, view.title.orEmpty())
         }
-        callbacks.onHistoryStateChanged(cardId, view.canGoBack(), view.canGoForward())
+        callbacks.onHistoryStateChanged(tabId, view.canGoBack(), view.canGoForward())
     }
 
     override fun onReceivedError(
@@ -290,14 +283,11 @@ private class NocturneWebViewClient(
         error: WebResourceError
     ) {
         if (request.isForMainFrame) {
-            val failingUrl = request.url?.toString().orEmpty()
             callbacks.onPageError(
-                cardId,
+                tabId,
                 PageErrorInfo(
-                    url = failingUrl,
-                    message = error.description?.toString()?.takeIf { it.isNotBlank() }
-                        ?: "Could not reach this site.",
-                    code = error.errorCode
+                    url = request.url?.toString().orEmpty(),
+                    message = error.description?.toString().orEmpty()
                 )
             )
         }
@@ -309,7 +299,6 @@ private class NocturneWebViewClient(
         host: String?,
         realm: String?
     ) {
-        // Cancel silent HTTP auth challenges by default
         handler?.cancel()
     }
 
@@ -318,15 +307,12 @@ private class NocturneWebViewClient(
         handler: SslErrorHandler?,
         error: SslError?
     ) {
-        // STRICT SECURITY RULE: Never ignore SSL errors. Always cancel.
         handler?.cancel()
-        val failingUrl = error?.url ?: view?.url.orEmpty()
         callbacks.onPageError(
-            cardId,
+            tabId,
             PageErrorInfo(
-                url = failingUrl,
-                message = "The security certificate for this site is not trusted. Connection blocked for your safety.",
-                code = error?.primaryError ?: -1,
+                url = error?.url ?: view?.url.orEmpty(),
+                message = "SSL error",
                 isSslError = true
             )
         )
@@ -341,51 +327,38 @@ private class NocturneWebViewClient(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             callback?.backToSafety(true)
         }
-        val failingUrl = request?.url?.toString() ?: view?.url.orEmpty()
         callbacks.onPageError(
-            cardId,
+            tabId,
             PageErrorInfo(
-                url = failingUrl,
-                message = "Safe Browsing flagged this page as potentially harmful and stepped back to safety.",
-                code = threatType,
+                url = request?.url?.toString() ?: view?.url.orEmpty(),
+                message = "Safe Browsing warning",
                 isSafeBrowsing = true
             )
         )
     }
 
-    override fun onRenderProcessGone(
-        view: WebView?,
-        detail: RenderProcessGoneDetail?
-    ): Boolean {
-        val didCrash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            detail?.didCrash() ?: true
-        } else {
-            true
-        }
-        callbacks.onRendererCrashed(cardId, view ?: webView, didCrash)
+    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+        callbacks.onRendererCrashed(tabId, view ?: webView)
         return true
     }
 }
 
-private class NocturneWebChromeClient(
-    private val cardId: String,
+private class PothWebChromeClient(
+    private val tabId: String,
     private val callbacks: WebViewCallbacks
 ) : WebChromeClient() {
 
     override fun onReceivedTitle(view: WebView?, title: String?) {
         super.onReceivedTitle(view, title)
-        if (!title.isNullOrBlank()) {
-            callbacks.onTitleChanged(cardId, title)
-        }
+        if (!title.isNullOrBlank()) callbacks.onTitleChanged(tabId, title)
     }
 
     override fun onProgressChanged(view: WebView?, newProgress: Int) {
         super.onProgressChanged(view, newProgress)
-        callbacks.onProgressChanged(cardId, newProgress)
+        callbacks.onProgressChanged(tabId, newProgress)
     }
 
     override fun onPermissionRequest(request: PermissionRequest?) {
-        // Deny hardware/sensor/DRM permission requests by default for privacy
         request?.deny()
     }
 
@@ -393,7 +366,6 @@ private class NocturneWebChromeClient(
         origin: String?,
         callback: GeolocationPermissions.Callback?
     ) {
-        // Deny location requests silently
         callback?.invoke(origin, false, false)
     }
 
@@ -404,7 +376,7 @@ private class NocturneWebChromeClient(
         resultMsg: Message?
     ): Boolean {
         if (!isUserGesture || view == null) {
-            callbacks.onPopupBlocked(cardId)
+            callbacks.onPopupBlocked(tabId)
             return false
         }
         val extra = view.hitTestResult.extra
@@ -413,15 +385,13 @@ private class NocturneWebChromeClient(
         ) {
             view.loadUrl(extra)
         } else {
-            callbacks.onPopupBlocked(cardId)
+            callbacks.onPopupBlocked(tabId)
         }
         return false
     }
 
     override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
-        if (view != null && callback != null) {
-            callbacks.onShowFullscreen(view, callback)
-        }
+        if (view != null && callback != null) callbacks.onShowFullscreen(view, callback)
     }
 
     override fun onHideCustomView() {

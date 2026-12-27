@@ -2,16 +2,15 @@ package com.example.ui.components
 
 import android.view.ViewGroup
 import android.webkit.WebView
+import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,23 +23,27 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.GppBad
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.SwapVert
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,224 +53,153 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.browser.PageErrorInfo
-import com.example.data.CardEntity
 import com.example.data.UrlUtils
-import com.example.ui.state.CardRuntimeState
-import com.example.ui.state.SplitState
-import com.example.ui.theme.NocturneTheme
+import com.example.ui.state.BrowserTab
+import com.example.ui.theme.PothTheme
 
 /**
- * Full-screen WebView host supporting single-page browsing and draggable Split Screen.
- * Intentionally has ZERO horizontal swipe interceptors so website scrolling and the
- * system predictive back gesture always work cleanly.
+ * Web page screen with a slim address bar ABOVE the web page (nothing floats over the page),
+ * a thin progress bar while loading, and clean hide-on-scroll-down / show-on-scroll-up behavior.
  */
 @Composable
 fun BrowseScreen(
-    activeCard: CardEntity?,
-    splitState: SplitState?,
-    getCard: (String) -> CardEntity?,
-    runtimeStates: Map<String, CardRuntimeState>,
-    obtainWebView: (cardId: String, fallbackUrl: String) -> WebView,
-    onRetryCard: (cardId: String, url: String) -> Unit,
-    onReloadCrashedCard: (cardId: String, url: String) -> Unit,
-    onOpenInDefaultBrowser: (String) -> Unit,
-    onDismissGoogleBanner: (String) -> Unit,
-    onFocusSplitSlot: (Int) -> Unit,
-    onResizeSplit: (Float) -> Unit,
-    onSwapSplit: () -> Unit,
-    onCloseSplit: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val palette = NocturneTheme.palette
-    val density = LocalDensity.current
-
-    if (splitState != null) {
-        val topCard = getCard(splitState.primaryCardId)
-        val bottomCard = getCard(splitState.secondaryCardId)
-        BoxWithConstraints(
-            modifier = modifier
-                .fillMaxSize()
-                .background(palette.voidBg)
-                .statusBarsPadding()
-                .testTag("split_browse_screen")
-        ) {
-            val totalH = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-            Column(modifier = Modifier.fillMaxSize()) {
-                // Top pane
-                Box(
-                    modifier = Modifier
-                        .weight(splitState.ratio.coerceIn(0.24f, 0.76f))
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    if (topCard != null) {
-                        BrowserPane(
-                            card = topCard,
-                            runtime = runtimeStates[topCard.id] ?: CardRuntimeState(),
-                            isSplitFocused = splitState.focusedSlot == 0,
-                            showSplitBorder = true,
-                            obtainWebView = obtainWebView,
-                            onPaneTap = { onFocusSplitSlot(0) },
-                            onRetry = { onRetryCard(topCard.id, topCard.url) },
-                            onReloadCrashed = { onReloadCrashedCard(topCard.id, topCard.url) },
-                            onOpenInDefaultBrowser = onOpenInDefaultBrowser,
-                            onDismissGoogleBanner = { onDismissGoogleBanner(topCard.id) }
-                        )
-                    }
-                }
-
-                // Draggable split divider handle with quick swap & close
-                Surface(
-                    color = palette.deepPanel,
-                    border = BorderStroke(1.dp, palette.border),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp)
-                        .pointerInput(splitState.ratio) {
-                            detectVerticalDragGestures { change, dragAmount ->
-                                change.consume()
-                                onResizeSplit(splitState.ratio + (dragAmount / totalH))
-                            }
-                        }
-                        .testTag("split_divider")
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 8.dp)
-                    ) {
-                        Text(
-                            text = "SPLIT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = palette.inkSubtle,
-                            modifier = Modifier.padding(start = 6.dp)
-                        )
-                        // Visual drag grip bar
-                        Box(
-                            modifier = Modifier
-                                .width(44.dp)
-                                .height(4.dp)
-                                .background(palette.borderGlow, RoundedCornerShape(999.dp))
-                        )
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onSwapSplit) {
-                                Icon(
-                                    imageVector = Icons.Rounded.SwapVert,
-                                    contentDescription = "Swap panes",
-                                    tint = palette.inkMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            IconButton(onClick = onCloseSplit) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Exit split screen",
-                                    tint = palette.inkMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // Bottom pane
-                Box(
-                    modifier = Modifier
-                        .weight((1f - splitState.ratio).coerceIn(0.24f, 0.76f))
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                ) {
-                    if (bottomCard != null) {
-                        BrowserPane(
-                            card = bottomCard,
-                            runtime = runtimeStates[bottomCard.id] ?: CardRuntimeState(),
-                            isSplitFocused = splitState.focusedSlot == 1,
-                            showSplitBorder = true,
-                            obtainWebView = obtainWebView,
-                            onPaneTap = { onFocusSplitSlot(1) },
-                            onRetry = { onRetryCard(bottomCard.id, bottomCard.url) },
-                            onReloadCrashed = { onReloadCrashedCard(bottomCard.id, bottomCard.url) },
-                            onOpenInDefaultBrowser = onOpenInDefaultBrowser,
-                            onDismissGoogleBanner = { onDismissGoogleBanner(bottomCard.id) }
-                        )
-                    }
-                }
-            }
-        }
-    } else if (activeCard != null) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(palette.voidBg)
-                .statusBarsPadding()
-                .testTag("single_browse_screen")
-        ) {
-            BrowserPane(
-                card = activeCard,
-                runtime = runtimeStates[activeCard.id] ?: CardRuntimeState(),
-                isSplitFocused = false,
-                showSplitBorder = false,
-                obtainWebView = obtainWebView,
-                onPaneTap = {},
-                onRetry = { onRetryCard(activeCard.id, activeCard.url) },
-                onReloadCrashed = { onReloadCrashedCard(activeCard.id, activeCard.url) },
-                onOpenInDefaultBrowser = onOpenInDefaultBrowser,
-                onDismissGoogleBanner = { onDismissGoogleBanner(activeCard.id) }
-            )
-        }
-    }
-}
-
-@Composable
-private fun BrowserPane(
-    card: CardEntity,
-    runtime: CardRuntimeState,
-    isSplitFocused: Boolean,
-    showSplitBorder: Boolean,
-    obtainWebView: (cardId: String, fallbackUrl: String) -> WebView,
-    onPaneTap: () -> Unit,
+    tab: BrowserTab,
+    barsVisible: Boolean,
+    obtainWebView: (tabId: String, url: String, isPrivate: Boolean) -> WebView,
+    onAddressTap: () -> Unit,
+    onReloadOrStop: () -> Unit,
     onRetry: () -> Unit,
     onReloadCrashed: () -> Unit,
-    onOpenInDefaultBrowser: (String) -> Unit,
-    onDismissGoogleBanner: () -> Unit
+    onOpenExternal: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val palette = NocturneTheme.palette
+    val colors = PothTheme.colors
+    val hasSecurityError = tab.error?.isSslError == true || tab.error?.isSafeBrowsing == true
+    val isSecure = UrlUtils.isSecureUrl(tab.url) && !hasSecurityError
 
-    Surface(
-        shape = if (showSplitBorder) RoundedCornerShape(14.dp) else RoundedCornerShape(0.dp),
-        border = if (showSplitBorder) {
-            BorderStroke(
-                width = if (isSplitFocused) 1.5.dp else 1.dp,
-                color = if (isSplitFocused) palette.accent else palette.border
-            )
-        } else null,
-        color = palette.voidBg,
-        modifier = Modifier.fillMaxSize()
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(colors.bg)
+            .statusBarsPadding()
+            .testTag("browse_screen")
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
-            // Host the pooled WebView cleanly (only when not currently crashed)
-            if (!runtime.crashed) {
+        // Slim address bar ABOVE the web page (never overlaid)
+        AnimatedVisibility(
+            visible = barsVisible || tab.isLoading || tab.error != null || tab.crashed,
+            enter = expandVertically(expandFrom = Alignment.Top),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top)
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(if (tab.isPrivate) colors.privateBg else colors.bg)
+                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = if (tab.isPrivate) colors.bg.copy(alpha = 0.8f) else colors.surface,
+                        border = BorderStroke(1.dp, if (hasSecurityError) colors.danger else colors.border),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clickable(onClick = onAddressTap)
+                            .testTag("address_bar")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (isSecure) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                                contentDescription = stringResource(
+                                    if (isSecure) R.string.cd_secure_lock else R.string.cd_insecure_lock
+                                ),
+                                tint = if (isSecure) colors.accent else colors.danger,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = UrlUtils.displayDomain(tab.url),
+                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                                color = colors.textPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (tab.isPrivate) {
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = stringResource(R.string.pages_private_label),
+                                    tint = colors.privateInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.width(4.dp))
+
+                    IconButton(
+                        onClick = onReloadOrStop,
+                        modifier = Modifier.testTag("address_reload_button")
+                    ) {
+                        Icon(
+                            imageVector = if (tab.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
+                            contentDescription = stringResource(
+                                if (tab.isLoading) R.string.cd_stop_loading else R.string.cd_reload_page
+                            ),
+                            tint = colors.textPrimary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                HorizontalDivider(color = colors.border, thickness = 1.dp)
+            }
+        }
+
+        // Thin progress bar while loading (never leave a blank screen without it)
+        if (tab.isLoading || tab.progress in 1..99) {
+            LinearProgressIndicator(
+                progress = { (tab.progress.coerceIn(5, 100)) / 100f },
+                color = colors.accent,
+                trackColor = colors.accentSoft,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .testTag("page_progress_bar")
+            )
+        }
+
+        // Actual WebView container — zero floating UI on top of it
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+        ) {
+            if (!tab.crashed) {
                 AndroidView(
                     factory = { ctx ->
-                        val container = android.widget.FrameLayout(ctx)
-                        val wv = obtainWebView(card.id, card.url)
-                        (wv.parent as? ViewGroup)?.removeView(wv)
-                        container.addView(
-                            wv,
-                            ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT
+                        FrameLayout(ctx).apply {
+                            val wv = obtainWebView(tab.id, tab.url, tab.isPrivate)
+                            (wv.parent as? ViewGroup)?.removeView(wv)
+                            addView(
+                                wv,
+                                ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT
+                                )
                             )
-                        )
-                        container.tag = card.id
-                        container
+                            tag = tab.id
+                        }
                     },
                     update = { container ->
-                        if (container.tag != card.id || container.childCount == 0) {
+                        if (container.tag != tab.id || container.childCount == 0) {
                             container.removeAllViews()
-                            val wv = obtainWebView(card.id, card.url)
+                            val wv = obtainWebView(tab.id, tab.url, tab.isPrivate)
                             (wv.parent as? ViewGroup)?.removeView(wv)
                             container.addView(
                                 wv,
@@ -276,154 +208,44 @@ private fun BrowserPane(
                                     ViewGroup.LayoutParams.MATCH_PARENT
                                 )
                             )
-                            container.tag = card.id
+                            container.tag = tab.id
                         }
                     },
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            // Ultra-slim loading progress bar at top edge
-            if (runtime.isLoading && runtime.progress in 1..99) {
-                LinearProgressIndicator(
-                    progress = { runtime.progress / 100f },
-                    color = palette.accent,
-                    trackColor = palette.deepPanel.copy(alpha = 0.4f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(2.5.dp)
-                        .align(Alignment.TopCenter)
-                )
-            }
-
-            // Unfocused split pane tap-catcher chip in corner so scrolling still works smoothly
-            if (showSplitBorder && !isSplitFocused) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = palette.deepPanel.copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, palette.borderGlow),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp)
-                        .clickable { onPaneTap() }
-                ) {
-                    Text(
-                        text = UrlUtils.displayDomain(card.url).take(18),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = palette.inkMuted,
-                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            // Google Sign-In detection offer banner
-            AnimatedVisibility(
-                visible = runtime.googleSignInUrl != null && !runtime.crashed && runtime.error == null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 14.dp, end = 14.dp, bottom = 92.dp)
-            ) {
-                val signUrl = runtime.googleSignInUrl ?: return@AnimatedVisibility
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = palette.deepPanel.copy(alpha = 0.96f),
-                    border = BorderStroke(1.dp, palette.accent.copy(alpha = 0.65f)),
-                    shadowElevation = 12.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Google Sign-In detected",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.ink
-                            )
-                            Text(
-                                text = "Google blocks embedded browsers. Open in your default browser?",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = palette.inkMuted
-                            )
-                        }
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = palette.accent,
-                            modifier = Modifier
-                                .clickable {
-                                    onOpenInDefaultBrowser(signUrl)
-                                    onDismissGoogleBanner()
-                                }
-                                .testTag("open_google_signin_external")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                    contentDescription = null,
-                                    tint = palette.voidBg,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(5.dp))
-                                Text(
-                                    text = "Open",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.voidBg
-                                )
-                            }
-                        }
-                        IconButton(onClick = onDismissGoogleBanner) {
-                            Icon(
-                                imageVector = Icons.Rounded.Close,
-                                contentDescription = "Dismiss",
-                                tint = palette.inkMuted,
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Custom dark error / SSL / Safe Browsing screen with Retry
-            if (runtime.error != null) {
-                ErrorCardOverlay(
-                    error = runtime.error,
+            // Friendly error screen (blocks click-through to WebView underneath)
+            tab.error?.let { error ->
+                WebErrorView(
+                    error = error,
                     onRetry = onRetry,
-                    onOpenExternal = { onOpenInDefaultBrowser(runtime.error.url) }
+                    onOpenExternal = { onOpenExternal(error.url) }
                 )
             }
 
-            // Renderer crash recovery screen (keeps app alive!)
-            if (runtime.crashed) {
-                CrashRecoveryOverlay(
-                    domain = UrlUtils.displayDomain(card.url),
-                    onReload = onReloadCrashed
-                )
+            // Crash recovery view
+            if (tab.crashed) {
+                CrashRecoveryView(onReload = onReloadCrashed)
             }
         }
     }
 }
 
 @Composable
-private fun ErrorCardOverlay(
+private fun WebErrorView(
     error: PageErrorInfo,
     onRetry: () -> Unit,
     onOpenExternal: () -> Unit
 ) {
-    val palette = NocturneTheme.palette
+    val colors = PothTheme.colors
     val isSecurityBlock = error.isSslError || error.isSafeBrowsing
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.voidBg.copy(alpha = 0.98f))
+            .background(colors.bg)
             .clickable(enabled = true, onClick = {})
             .padding(28.dp)
     ) {
@@ -431,87 +253,57 @@ private fun ErrorCardOverlay(
             Icon(
                 imageVector = if (isSecurityBlock) Icons.Rounded.GppBad else Icons.Rounded.ErrorOutline,
                 contentDescription = null,
-                tint = palette.danger,
-                modifier = Modifier.size(44.dp)
+                tint = colors.danger,
+                modifier = Modifier.size(48.dp)
             )
             Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = when {
-                    error.isSslError -> "Unsafe Certificate Blocked"
-                    error.isSafeBrowsing -> "Safe Browsing Warning"
-                    else -> "Page didn't load"
-                },
+                text = stringResource(
+                    when {
+                        error.isSslError -> R.string.error_ssl_title
+                        error.isSafeBrowsing -> R.string.error_safe_browsing_title
+                        else -> R.string.error_title
+                    }
+                ),
                 style = MaterialTheme.typography.headlineMedium,
-                color = palette.ink,
+                color = colors.textPrimary,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = UrlUtils.displayDomain(error.url),
-                style = MaterialTheme.typography.labelMedium,
-                color = palette.accent,
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textSecondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            Text(
-                text = error.message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.inkMuted,
-                textAlign = TextAlign.Center
-            )
             Spacer(modifier = Modifier.height(22.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = palette.accent,
-                    modifier = Modifier
-                        .clickable { onRetry() }
-                        .testTag("error_retry_button")
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.height(52.dp)
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.error_retry),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White
+                )
+            }
+            if (!isSecurityBlock && UrlUtils.isSafeHttpUrl(error.url)) {
+                Spacer(modifier = Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = onOpenExternal,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.height(50.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = null,
-                            tint = palette.voidBg,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Retry",
-                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = palette.voidBg
-                        )
-                    }
-                }
-                if (!isSecurityBlock && UrlUtils.isSafeHttpUrl(error.url)) {
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = palette.cardSurface,
-                        border = BorderStroke(1.dp, palette.borderGlow),
-                        modifier = Modifier.clickable { onOpenExternal() }
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                                contentDescription = null,
-                                tint = palette.ink,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Browser",
-                                style = MaterialTheme.typography.titleSmall,
-                                color = palette.ink
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.error_open_browser),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textPrimary
+                    )
                 }
             }
         }
@@ -519,16 +311,13 @@ private fun ErrorCardOverlay(
 }
 
 @Composable
-private fun CrashRecoveryOverlay(
-    domain: String,
-    onReload: () -> Unit
-) {
-    val palette = NocturneTheme.palette
+private fun CrashRecoveryView(onReload: () -> Unit) {
+    val colors = PothTheme.colors
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(palette.voidBg)
+            .background(colors.bg)
             .clickable(enabled = true, onClick = {})
             .padding(28.dp)
     ) {
@@ -536,35 +325,34 @@ private fun CrashRecoveryOverlay(
             Icon(
                 imageVector = Icons.Rounded.Refresh,
                 contentDescription = null,
-                tint = palette.accent,
-                modifier = Modifier.size(40.dp)
+                tint = colors.accent,
+                modifier = Modifier.size(48.dp)
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Text(
-                text = "Tab recovered safely",
+                text = stringResource(R.string.crash_title),
                 style = MaterialTheme.typography.headlineMedium,
-                color = palette.ink
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = "The renderer for $domain stopped unexpectedly. Nocturne stayed open.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = palette.inkMuted,
+                color = colors.textPrimary,
                 textAlign = TextAlign.Center
             )
-            Spacer(modifier = Modifier.height(20.dp))
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = palette.accent,
-                modifier = Modifier
-                    .clickable { onReload() }
-                    .testTag("crash_reload_button")
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.crash_desc),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(22.dp))
+            Button(
+                onClick = onReload,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.height(52.dp)
             ) {
                 Text(
-                    text = "Reload card",
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = palette.voidBg,
-                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp)
+                    text = stringResource(R.string.error_retry),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White
                 )
             }
         }

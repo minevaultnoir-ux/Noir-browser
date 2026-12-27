@@ -7,23 +7,19 @@ import androidx.room.RoomDatabase
 
 @Database(
     entities = [
-        CardEntity::class,
-        GroupEntity::class,
-        NoteEntity::class,
-        HistoryEntity::class,
+        ShortcutEntity::class,
         BookmarkEntity::class,
-        SiteSettingEntity::class
+        HistoryEntity::class,
+        DownloadEntity::class
     ],
     version = 1,
     exportSchema = false
 )
 abstract class BrowserDatabase : RoomDatabase() {
-    abstract fun cardDao(): CardDao
-    abstract fun groupDao(): GroupDao
-    abstract fun noteDao(): NoteDao
-    abstract fun historyDao(): HistoryDao
+    abstract fun shortcutDao(): ShortcutDao
     abstract fun bookmarkDao(): BookmarkDao
-    abstract fun siteSettingDao(): SiteSettingDao
+    abstract fun historyDao(): HistoryDao
+    abstract fun downloadDao(): DownloadDao
 
     companion object {
         @Volatile
@@ -34,7 +30,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                 INSTANCE ?: Room.databaseBuilder(
                     context.applicationContext,
                     BrowserDatabase::class.java,
-                    "nocturne_browser.db"
+                    "poth_browser.db"
                 )
                     .fallbackToDestructiveMigration(dropAllTables = true)
                     .build()

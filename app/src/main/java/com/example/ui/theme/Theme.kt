@@ -4,6 +4,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -12,75 +13,60 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 @Immutable
-data class NocturnePalette(
-    val isNightMode: Boolean,
-    val voidBg: Color,
-    val deepPanel: Color,
-    val cardSurface: Color,
-    val cardElevated: Color,
+data class PothColors(
+    val isDark: Boolean,
+    val bg: Color,
+    val surface: Color,
+    val surfaceElevated: Color,
     val border: Color,
-    val borderGlow: Color,
+    val textPrimary: Color,
+    val textSecondary: Color,
     val accent: Color,
-    val accentDim: Color,
-    val secondary: Color,
-    val secondaryDim: Color,
+    val accentSoft: Color,
     val danger: Color,
-    val dangerDim: Color,
-    val ink: Color,
-    val inkMuted: Color,
-    val inkSubtle: Color,
-    val noteTints: List<Color>,
-    val groupColors: List<Color>
+    val dangerSoft: Color,
+    val privateBg: Color,
+    val privateInk: Color
 )
 
-private val DefaultNocturnePalette = NocturnePalette(
-    isNightMode = false,
-    voidBg = ObsidianVoid,
-    deepPanel = ObsidianDeep,
-    cardSurface = ObsidianSurface,
-    cardElevated = ObsidianElevated,
-    border = ObsidianBorder,
-    borderGlow = ObsidianBorderGlow,
-    accent = NocturneAmber,
-    accentDim = NocturneAmberDim,
-    secondary = NocturneTeal,
-    secondaryDim = NocturneTealDim,
-    danger = NocturneCoral,
-    dangerDim = NocturneCoralDim,
-    ink = InkBright,
-    inkMuted = InkMuted,
-    inkSubtle = InkSubtle,
-    noteTints = NoteTints,
-    groupColors = GroupColors
+private val LightPalette = PothColors(
+    isDark = false,
+    bg = LightBg,
+    surface = LightSurface,
+    surfaceElevated = LightSurfaceElevated,
+    border = LightBorder,
+    textPrimary = LightTextPrimary,
+    textSecondary = LightTextSecondary,
+    accent = LightAccent,
+    accentSoft = LightAccentSoft,
+    danger = LightDanger,
+    dangerSoft = LightDangerSoft,
+    privateBg = LightPrivateBg,
+    privateInk = LightPrivateInk
 )
 
-private val WarmNightPalette = NocturnePalette(
-    isNightMode = true,
-    voidBg = NightVoid,
-    deepPanel = NightDeep,
-    cardSurface = NightSurface,
-    cardElevated = NightElevated,
-    border = NightBorder,
-    borderGlow = NightBorderGlow,
-    accent = NightAmber,
-    accentDim = NightAmberDim,
-    secondary = NightSage,
-    secondaryDim = NightSageDim,
-    danger = NightClay,
-    dangerDim = NightClayDim,
-    ink = NightInkBright,
-    inkMuted = NightInkMuted,
-    inkSubtle = NightInkSubtle,
-    noteTints = NightNoteTints,
-    groupColors = NightGroupColors
+private val DarkPalette = PothColors(
+    isDark = true,
+    bg = DarkBg,
+    surface = DarkSurface,
+    surfaceElevated = DarkSurfaceElevated,
+    border = DarkBorder,
+    textPrimary = DarkTextPrimary,
+    textSecondary = DarkTextSecondary,
+    accent = DarkAccent,
+    accentSoft = DarkAccentSoft,
+    danger = DarkDanger,
+    dangerSoft = DarkDangerSoft,
+    privateBg = DarkPrivateBg,
+    privateInk = DarkPrivateInk
 )
 
-val LocalNocturnePalette = staticCompositionLocalOf { DefaultNocturnePalette }
+val LocalPothColors = staticCompositionLocalOf { LightPalette }
 
-private val NocturneShapes = Shapes(
-    small = RoundedCornerShape(10.dp),
+private val PothShapes = Shapes(
+    small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(26.dp)
+    large = RoundedCornerShape(24.dp)
 )
 
 @Composable
@@ -88,38 +74,50 @@ fun MyApplicationTheme(
     nightMode: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val palette = if (nightMode) WarmNightPalette else DefaultNocturnePalette
-    val colorScheme = darkColorScheme(
-        primary = palette.accent,
-        onPrimary = palette.voidBg,
-        primaryContainer = palette.accentDim,
-        onPrimaryContainer = palette.ink,
-        secondary = palette.secondary,
-        onSecondary = palette.voidBg,
-        secondaryContainer = palette.secondaryDim,
-        onSecondaryContainer = palette.ink,
-        background = palette.voidBg,
-        onBackground = palette.ink,
-        surface = palette.cardSurface,
-        onSurface = palette.ink,
-        surfaceVariant = palette.cardElevated,
-        onSurfaceVariant = palette.inkMuted,
-        outline = palette.border,
-        error = palette.danger,
-        onError = palette.voidBg
-    )
+    val colors = if (nightMode) DarkPalette else LightPalette
+    val colorScheme = if (nightMode) {
+        darkColorScheme(
+            primary = colors.accent,
+            onPrimary = colors.bg,
+            primaryContainer = colors.accentSoft,
+            onPrimaryContainer = colors.textPrimary,
+            background = colors.bg,
+            onBackground = colors.textPrimary,
+            surface = colors.surface,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.surfaceElevated,
+            onSurfaceVariant = colors.textSecondary,
+            outline = colors.border,
+            error = colors.danger
+        )
+    } else {
+        lightColorScheme(
+            primary = colors.accent,
+            onPrimary = Color.White,
+            primaryContainer = colors.accentSoft,
+            onPrimaryContainer = colors.textPrimary,
+            background = colors.bg,
+            onBackground = colors.textPrimary,
+            surface = colors.surface,
+            onSurface = colors.textPrimary,
+            surfaceVariant = colors.surfaceElevated,
+            onSurfaceVariant = colors.textSecondary,
+            outline = colors.border,
+            error = colors.danger
+        )
+    }
 
-    CompositionLocalProvider(LocalNocturnePalette provides palette) {
+    CompositionLocalProvider(LocalPothColors provides colors) {
         MaterialTheme(
             colorScheme = colorScheme,
-            typography = NocturneTypography,
-            shapes = NocturneShapes,
+            typography = PothTypography,
+            shapes = PothShapes,
             content = content
         )
     }
 }
 
-object NocturneTheme {
-    val palette: NocturnePalette
-        @Composable get() = LocalNocturnePalette.current
+object PothTheme {
+    val colors: PothColors
+        @Composable get() = LocalPothColors.current
 }
