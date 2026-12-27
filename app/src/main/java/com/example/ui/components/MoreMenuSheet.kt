@@ -1,17 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkBorder
@@ -23,10 +23,10 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -42,10 +42,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.ui.theme.NoirGlassDivider
+import com.example.ui.theme.NoirGlassGroupCard
+import com.example.ui.theme.NoirGlassSectionLabel
+import com.example.ui.theme.NoirGlassSheetContainer
 import com.example.ui.theme.PothTheme
 
 /**
- * "More" bottom sheet with exact required order:
+ * Floating NOIR Liquid Glass "More" bottom sheet with exact required 8-item order:
  * 1. Desktop site (on/off switch, visible first)
  * 2. Translate to Bangla
  * 3. Save page
@@ -77,107 +81,104 @@ fun MoreMenuSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = colors.bg,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+        containerColor = Color.Transparent,
+        dragHandle = null,
+        scrimColor = Color.Black.copy(alpha = if (colors.isDark) 0.56f else 0.34f)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 18.dp)
-                .testTag("more_menu_sheet")
+        NoirGlassSheetContainer(
+            testTag = "more_menu_sheet",
+            modifier = Modifier.verticalScroll(rememberScrollState())
         ) {
             Text(
                 text = stringResource(R.string.more_title),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                 color = colors.textPrimary,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                modifier = Modifier.padding(horizontal = 10.dp)
             )
             Spacer(modifier = Modifier.height(6.dp))
 
-            // 1. Desktop site / ডেস্কটপ সাইট — visible FIRST with switch
-            MenuSwitchRow(
-                icon = Icons.Rounded.Computer,
-                title = stringResource(R.string.more_desktop_title),
-                description = stringResource(R.string.more_desktop_desc),
-                checked = desktopSite,
-                onCheckedChange = onToggleDesktopSite,
-                testTag = "more_desktop_switch"
-            )
-            HorizontalDivider(color = colors.border)
+            // Group 1: Quick controls (1. Desktop site FIRST, 2. Translate)
+            NoirGlassSectionLabel(text = stringResource(R.string.more_section_quick))
+            NoirGlassGroupCard {
+                MenuSwitchRow(
+                    icon = Icons.Rounded.Computer,
+                    title = stringResource(R.string.more_desktop_title),
+                    description = stringResource(R.string.more_desktop_desc),
+                    checked = desktopSite,
+                    onCheckedChange = onToggleDesktopSite,
+                    testTag = "more_desktop_switch"
+                )
+                NoirGlassDivider()
+                MenuActionRow(
+                    icon = Icons.Rounded.Translate,
+                    title = stringResource(R.string.more_translate_title),
+                    description = stringResource(R.string.more_translate_desc),
+                    onClick = onTranslateBangla,
+                    testTag = "more_translate"
+                )
+            }
 
-            // 2. Translate / বাংলায় পড়ুন
-            MenuActionRow(
-                icon = Icons.Rounded.Translate,
-                title = stringResource(R.string.more_translate_title),
-                description = stringResource(R.string.more_translate_desc),
-                onClick = onTranslateBangla,
-                testTag = "more_translate"
-            )
-            HorizontalDivider(color = colors.border)
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // 3. Save page / পেজ রেখে দিন
-            MenuActionRow(
-                icon = Icons.Rounded.BookmarkBorder,
-                title = stringResource(R.string.more_save_title),
-                description = stringResource(R.string.more_save_desc),
-                onClick = onOpenSavedPages,
-                testTag = "more_save"
-            )
-            HorizontalDivider(color = colors.border)
+            // Group 2: Library (3. Save page, 4. Downloads, 5. History)
+            NoirGlassSectionLabel(text = stringResource(R.string.more_section_library))
+            NoirGlassGroupCard {
+                MenuActionRow(
+                    icon = Icons.Rounded.BookmarkBorder,
+                    title = stringResource(R.string.more_save_title),
+                    description = stringResource(R.string.more_save_desc),
+                    onClick = onOpenSavedPages,
+                    testTag = "more_save"
+                )
+                NoirGlassDivider()
+                MenuActionRow(
+                    icon = Icons.Rounded.Download,
+                    title = stringResource(R.string.more_downloads_title),
+                    description = stringResource(R.string.more_downloads_desc),
+                    onClick = onOpenDownloads,
+                    testTag = "more_downloads"
+                )
+                NoirGlassDivider()
+                MenuActionRow(
+                    icon = Icons.Rounded.History,
+                    title = stringResource(R.string.more_history_title),
+                    description = stringResource(R.string.more_history_desc),
+                    onClick = onOpenHistory,
+                    testTag = "more_history"
+                )
+            }
 
-            // 4. Downloads / ডাউনলোড
-            MenuActionRow(
-                icon = Icons.Rounded.Download,
-                title = stringResource(R.string.more_downloads_title),
-                description = stringResource(R.string.more_downloads_desc),
-                onClick = onOpenDownloads,
-                testTag = "more_downloads"
-            )
-            HorizontalDivider(color = colors.border)
+            Spacer(modifier = Modifier.height(6.dp))
 
-            // 5. History / আগে যা দেখেছেন
-            MenuActionRow(
-                icon = Icons.Rounded.History,
-                title = stringResource(R.string.more_history_title),
-                description = stringResource(R.string.more_history_desc),
-                onClick = onOpenHistory,
-                testTag = "more_history"
-            )
-            HorizontalDivider(color = colors.border)
-
-            // 6. Private browsing / গোপনে দেখুন
-            MenuSwitchRow(
-                icon = Icons.Rounded.VisibilityOff,
-                title = stringResource(R.string.more_private_title),
-                description = stringResource(R.string.more_private_desc),
-                checked = privateMode,
-                onCheckedChange = onTogglePrivateMode,
-                testTag = "more_private_switch"
-            )
-            HorizontalDivider(color = colors.border)
-
-            // 7. Night mode / রাতের রং
-            MenuSwitchRow(
-                icon = Icons.Rounded.DarkMode,
-                title = stringResource(R.string.more_night_title),
-                description = stringResource(R.string.more_night_desc),
-                checked = nightMode,
-                onCheckedChange = onToggleNightMode,
-                testTag = "more_night_switch"
-            )
-            HorizontalDivider(color = colors.border)
-
-            // 8. Settings / সেটিংস
-            MenuActionRow(
-                icon = Icons.Rounded.Settings,
-                title = stringResource(R.string.more_settings_title),
-                description = stringResource(R.string.more_settings_desc),
-                onClick = onOpenSettings,
-                testTag = "more_settings"
-            )
+            // Group 3: Privacy & Display (6. Private browsing, 7. Night mode, 8. Settings)
+            NoirGlassSectionLabel(text = stringResource(R.string.more_section_display))
+            NoirGlassGroupCard {
+                MenuSwitchRow(
+                    icon = Icons.Rounded.VisibilityOff,
+                    title = stringResource(R.string.more_private_title),
+                    description = stringResource(R.string.more_private_desc),
+                    checked = privateMode,
+                    onCheckedChange = onTogglePrivateMode,
+                    testTag = "more_private_switch"
+                )
+                NoirGlassDivider()
+                MenuSwitchRow(
+                    icon = Icons.Rounded.DarkMode,
+                    title = stringResource(R.string.more_night_title),
+                    description = stringResource(R.string.more_night_desc),
+                    checked = nightMode,
+                    onCheckedChange = onToggleNightMode,
+                    testTag = "more_night_switch"
+                )
+                NoirGlassDivider()
+                MenuActionRow(
+                    icon = Icons.Rounded.Settings,
+                    title = stringResource(R.string.more_settings_title),
+                    description = stringResource(R.string.more_settings_desc),
+                    onClick = onOpenSettings,
+                    testTag = "more_settings"
+                )
+            }
         }
     }
 }
@@ -193,34 +194,43 @@ internal fun MenuActionRow(
 ) {
     val colors = PothTheme.colors
     val iconColor = tint ?: colors.accent
+    val pillBg = if (tint != null) tint.copy(alpha = 0.12f) else colors.accent.copy(alpha = 0.11f)
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 14.dp)
+            .padding(horizontal = 10.dp, vertical = 12.dp)
             .testTag(testTag)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = iconColor,
-            modifier = Modifier.size(26.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
+        Surface(
+            shape = CircleShape,
+            color = pillBg,
+            modifier = Modifier.size(38.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconColor,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(13.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp,
+                    fontSize = 16.5.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = tint ?: colors.textPrimary
             )
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = colors.textSecondary
             )
         }
@@ -243,28 +253,36 @@ internal fun MenuSwitchRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 8.dp, vertical = 12.dp)
+            .padding(horizontal = 10.dp, vertical = 10.dp)
             .testTag(testTag)
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = colors.accent,
-            modifier = Modifier.size(26.dp)
-        )
-        Spacer(modifier = Modifier.width(16.dp))
+        Surface(
+            shape = CircleShape,
+            color = colors.accent.copy(alpha = if (checked) 0.18f else 0.10f),
+            modifier = Modifier.size(38.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(13.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = 18.sp,
+                    fontSize = 16.5.sp,
                     fontWeight = FontWeight.Medium
                 ),
                 color = colors.textPrimary
             )
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = colors.textSecondary
             )
         }
@@ -274,7 +292,8 @@ internal fun MenuSwitchRow(
             onCheckedChange = onCheckedChange,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.White,
-                checkedTrackColor = colors.accent
+                checkedTrackColor = colors.accent,
+                uncheckedBorderColor = colors.border
             )
         )
     }

@@ -1,11 +1,11 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,13 +18,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Fingerprint
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,7 +41,11 @@ import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.data.ShortcutEntity
 import com.example.ui.state.ExternalAppPrompt
+import com.example.ui.theme.NoirGlassDialogContainer
+import com.example.ui.theme.NoirGlassPrimaryButton
+import com.example.ui.theme.NoirGlassTier
 import com.example.ui.theme.PothTheme
+import com.example.ui.theme.noirGlassSurface
 
 @Composable
 fun ShortcutEditorDialog(
@@ -58,84 +59,85 @@ fun ShortcutEditorDialog(
     var url by remember(existing) { mutableStateOf(existing?.url.orEmpty()) }
 
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = colors.bg,
-            border = BorderStroke(1.dp, colors.border)
-        ) {
-            Column(modifier = Modifier.padding(22.dp)) {
-                Text(
-                    text = stringResource(if (existing == null) R.string.shortcut_add_title else R.string.shortcut_edit_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary
-                )
-                Spacer(modifier = Modifier.height(14.dp))
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it.take(24) },
-                    label = { Text(stringResource(R.string.shortcut_name_label)) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.border
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.shortcut_url_label)) },
-                    placeholder = { Text("example.com") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = colors.accent,
-                        unfocusedBorderColor = colors.border
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Spacer(modifier = Modifier.height(18.dp))
+        NoirGlassDialogContainer {
+            Text(
+                text = stringResource(if (existing == null) R.string.shortcut_add_title else R.string.shortcut_edit_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(24) },
+                label = { Text(stringResource(R.string.shortcut_name_label)) },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.border,
+                    focusedContainerColor = colors.surface.copy(alpha = 0.65f),
+                    unfocusedContainerColor = colors.surface.copy(alpha = 0.45f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                label = { Text(stringResource(R.string.shortcut_url_label)) },
+                placeholder = { Text("example.com") },
+                singleLine = true,
+                shape = RoundedCornerShape(18.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colors.accent,
+                    unfocusedBorderColor = colors.border,
+                    focusedContainerColor = colors.surface.copy(alpha = 0.65f),
+                    unfocusedContainerColor = colors.surface.copy(alpha = 0.45f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text(
+                            text = stringResource(R.string.shortcut_delete),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.danger
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    if (onDelete != null) {
-                        TextButton(onClick = onDelete) {
-                            Text(
-                                text = stringResource(R.string.shortcut_delete),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.danger
-                            )
-                        }
-                    } else {
-                        Spacer(modifier = Modifier.width(8.dp))
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = stringResource(R.string.shortcut_cancel),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = colors.textSecondary
+                        )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = onDismiss) {
-                            Text(
-                                text = stringResource(R.string.shortcut_cancel),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = colors.textSecondary
-                            )
-                        }
-                        Button(
-                            onClick = {
-                                if (title.trim().isNotEmpty() && url.trim().isNotEmpty()) {
-                                    onSave(title, url)
-                                }
-                            },
-                            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-                            shape = RoundedCornerShape(12.dp)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.shortcut_save),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = Color.White
-                            )
-                        }
+                    NoirGlassPrimaryButton(
+                        onClick = {
+                            if (title.trim().isNotEmpty() && url.trim().isNotEmpty()) {
+                                onSave(title, url)
+                            }
+                        },
+                        height = 46.dp,
+                        contentPadding = PaddingValues(horizontal = 20.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.shortcut_save),
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White
+                        )
                     }
                 }
             }
@@ -150,44 +152,43 @@ fun ClearDataConfirmDialog(
 ) {
     val colors = PothTheme.colors
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = colors.bg,
-            border = BorderStroke(1.dp, colors.border)
-        ) {
-            Column(modifier = Modifier.padding(22.dp)) {
-                Text(
-                    text = stringResource(R.string.clear_dialog_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.clear_dialog_desc),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.textSecondary
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onDismiss) {
-                        Text(
-                            text = stringResource(R.string.shortcut_cancel),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.textSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onConfirm,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.danger),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.clear_dialog_confirm),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White
-                        )
-                    }
+        NoirGlassDialogContainer {
+            Text(
+                text = stringResource(R.string.clear_dialog_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.clear_dialog_desc),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textSecondary
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.shortcut_cancel),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                NoirGlassPrimaryButton(
+                    onClick = onConfirm,
+                    containerColor = colors.danger,
+                    height = 46.dp,
+                    contentPadding = PaddingValues(horizontal = 18.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.clear_dialog_confirm),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -202,44 +203,42 @@ fun ExternalAppDialog(
 ) {
     val colors = PothTheme.colors
     Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = colors.bg,
-            border = BorderStroke(1.dp, colors.border)
-        ) {
-            Column(modifier = Modifier.padding(22.dp)) {
-                Text(
-                    text = stringResource(R.string.external_app_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.textPrimary
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = stringResource(R.string.external_app_desc, prompt.sourceDomain, prompt.scheme),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = colors.textSecondary
-                )
-                Spacer(modifier = Modifier.height(20.dp))
-                Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                    TextButton(onClick = onDismiss) {
-                        Text(
-                            text = stringResource(R.string.shortcut_cancel),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.textSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Button(
-                        onClick = onAllow,
-                        colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.external_app_open),
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White
-                        )
-                    }
+        NoirGlassDialogContainer {
+            Text(
+                text = stringResource(R.string.external_app_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.textPrimary
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = stringResource(R.string.external_app_desc, prompt.sourceDomain, prompt.scheme),
+                style = MaterialTheme.typography.bodyLarge,
+                color = colors.textSecondary
+            )
+            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(
+                        text = stringResource(R.string.shortcut_cancel),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = colors.textSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                NoirGlassPrimaryButton(
+                    onClick = onAllow,
+                    height = 46.dp,
+                    contentPadding = PaddingValues(horizontal = 20.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.external_app_open),
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = Color.White
+                    )
                 }
             }
         }
@@ -257,27 +256,32 @@ fun AppLockOverlay(
             .fillMaxSize()
             .background(colors.bg)
             .clickable(enabled = true, onClick = {})
-            .padding(32.dp)
+            .padding(28.dp)
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Surface(
-                shape = CircleShape,
-                color = colors.accentSoft,
-                modifier = Modifier.size(88.dp)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = RoundedCornerShape(32.dp))
+                .padding(horizontal = 28.dp, vertical = 34.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(88.dp)
+                    .noirGlassSurface(tier = NoirGlassTier.ACCENT, shape = CircleShape)
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Rounded.Fingerprint,
-                        contentDescription = null,
-                        tint = colors.accent,
-                        modifier = Modifier.size(48.dp)
-                    )
-                }
+                Icon(
+                    imageVector = Icons.Rounded.Fingerprint,
+                    contentDescription = null,
+                    tint = colors.accent,
+                    modifier = Modifier.size(46.dp)
+                )
             }
             Spacer(modifier = Modifier.height(22.dp))
             Text(
                 text = stringResource(R.string.lock_title),
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center
             )
@@ -289,20 +293,18 @@ fun AppLockOverlay(
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(28.dp))
-            Button(
+            NoirGlassPrimaryButton(
                 onClick = onUnlockClick,
-                colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-                shape = RoundedCornerShape(18.dp),
-                modifier = Modifier.height(56.dp)
+                height = 56.dp,
+                modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
                     text = stringResource(R.string.lock_button),
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 18.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold
                     ),
-                    color = Color.White,
-                    modifier = Modifier.padding(horizontal = 20.dp)
+                    color = Color.White
                 )
             }
         }

@@ -152,4 +152,18 @@
     <string name="error_startup_title">Could not open Home</string>
     <string name="error_startup_default">Could not initialize browser.</string>
     <string name="error_startup_retry">Retry</string>
+    <string name="bookmarks_bar_title">Saved</string>
+    <string name="suggestions_title">Suggestions</string>
+    <string name="cd_close_tab">Close tab</string>
+    <string name="media_now_playing">Playing media</string>
+    <string name="media_paused">Media paused</string>
+    <string name="cd_media_play">Play</string>
+    <string name="cd_media_pause">Pause</string>
+    <string name="cd_media_mute">Mute</string>
+    <string name="cd_media_unmute">Unmute</string>
+    <string name="cd_media_dismiss">Hide media controls</string>
+    <string name="settings_section_browsing">Browsing &amp; privacy</string>
+    <string name="more_section_quick">Quick controls</string>
+    <string name="more_section_library">Library</string>
+    <string name="more_section_display">Privacy &amp; display</string>
 </resources>

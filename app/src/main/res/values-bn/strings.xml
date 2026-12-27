@@ -152,4 +152,18 @@
     <string name="error_startup_title">হোম স্ক্রিন খোলা যায়নি</string>
     <string name="error_startup_default">ব্রাউজার চালু করা যায়নি।</string>
     <string name="error_startup_retry">আবার চেষ্টা করুন</string>
+    <string name="bookmarks_bar_title">রাখা পেজ</string>
+    <string name="suggestions_title">প্রস্তাবনা</string>
+    <string name="cd_close_tab">ট্যাব বন্ধ করুন</string>
+    <string name="media_now_playing">মিডিয়া চলছে</string>
+    <string name="media_paused">মিডিয়া বিরতি</string>
+    <string name="cd_media_play">চালান</string>
+    <string name="cd_media_pause">বিরতি</string>
+    <string name="cd_media_mute">নীরব করুন</string>
+    <string name="cd_media_unmute">শব্দ চালু করুন</string>
+    <string name="cd_media_dismiss">মিডিয়া কন্ট্রোল লুকান</string>
+    <string name="settings_section_browsing">ব্রাউজিং ও নিরাপত্তা</string>
+    <string name="more_section_quick">দ্রুত নিয়ন্ত্রণ</string>
+    <string name="more_section_library">সংগ্রহ</string>
+    <string name="more_section_display">গোপনীয়তা ও প্রদর্শন</string>
 </resources>

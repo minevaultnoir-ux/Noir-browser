@@ -17,7 +17,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -52,8 +51,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -66,13 +63,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.state.BrowserScreen
+import com.example.ui.theme.NoirGlassTier
 import com.example.ui.theme.PothTheme
+import com.example.ui.theme.noirGlassSurface
 
 /**
- * ColorOS flagship-inspired floating frosted-glass capsule navigation bar.
- * Matches the app's system theme colors seamlessly in both Light and Night modes,
- * with a soft optical rim, tinted ambient elevation, and fluid spring-based
- * sliding indicator pill.
+ * Unified NOIR Liquid Glass floating capsule bottom navigation bar.
+ * Consumes NoirGlassTier.BAR & NoirGlassTier.ACCENT tokens so it matches every
+ * bar, tab capsule, sheet, and dialog in the app seamlessly in both Light and Night modes.
  *
  * Sits cleanly in its own bottom inset-aware lane beneath the content area so it
  * NEVER overlaps webpage content or Android gesture navigation bars.
@@ -92,79 +90,6 @@ fun PothBottomBar(
 ) {
     val colors = PothTheme.colors
     val capsuleShape = RoundedCornerShape(999.dp)
-
-    // System-matched frosted glass palette (Light: luminous porcelain glass, Night: smoked glass)
-    val capsuleFillBrush = if (colors.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.surfaceElevated,
-                colors.surface
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color(0xFFFCFEFD),
-                colors.surface
-            )
-        )
-    }
-    val capsuleRimBrush = if (colors.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.16f),
-                colors.border.copy(alpha = 0.55f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.White.copy(alpha = 0.95f),
-                colors.border.copy(alpha = 0.85f)
-            )
-        )
-    }
-    val ambientShadow = if (colors.isDark) {
-        Color.Black.copy(alpha = 0.48f)
-    } else {
-        Color(0xFF0A241C).copy(alpha = 0.16f)
-    }
-    val spotShadow = if (colors.isDark) {
-        colors.accent.copy(alpha = 0.18f)
-    } else {
-        colors.accent.copy(alpha = 0.14f)
-    }
-
-    val activePillBrush = if (colors.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.accent.copy(alpha = 0.24f),
-                colors.accent.copy(alpha = 0.13f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.accentSoft,
-                colors.accent.copy(alpha = 0.14f)
-            )
-        )
-    }
-    val activePillRimBrush = if (colors.isDark) {
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.accent.copy(alpha = 0.36f),
-                colors.accent.copy(alpha = 0.14f)
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                colors.accent.copy(alpha = 0.24f),
-                colors.accent.copy(alpha = 0.08f)
-            )
-        )
-    }
 
     val activeTint = colors.accent
     val inactiveTint = colors.textPrimary.copy(alpha = if (colors.isDark) 0.74f else 0.68f)
@@ -211,22 +136,14 @@ fun PothBottomBar(
                 .fillMaxWidth()
                 .background(colors.bg)
                 .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-                    .height(64.dp)
-                    .shadow(
-                        elevation = if (colors.isDark) 12.dp else 10.dp,
-                        shape = capsuleShape,
-                        ambientColor = ambientShadow,
-                        spotColor = spotShadow
-                    )
-                    .clip(capsuleShape)
-                    .background(capsuleFillBrush)
-                    .border(width = 1.dp, brush = capsuleRimBrush, shape = capsuleShape)
+                    .widthIn(max = 440.dp)
+                    .height(60.dp)
+                    .noirGlassSurface(tier = NoirGlassTier.BAR, shape = capsuleShape)
                     .testTag("bottom_capsule_bar")
             ) {
                 BoxWithConstraints(
@@ -247,7 +164,7 @@ fun PothBottomBar(
                     )
                     val offsetPx = with(density) { animatedOffsetDp.toPx() }
 
-                    // Sliding active fluid pill (GPU translationX — zero relayout jitter)
+                    // Sliding luminous emerald glass indicator (GPU translationX — zero relayout jitter)
                     Box(
                         modifier = Modifier
                             .width(slotWidth)
@@ -259,9 +176,11 @@ fun PothBottomBar(
                                 scaleX = pulseScale
                                 scaleY = pulseScale
                             }
-                            .clip(capsuleShape)
-                            .background(activePillBrush)
-                            .border(width = 0.75.dp, brush = activePillRimBrush, shape = capsuleShape)
+                            .noirGlassSurface(
+                                tier = NoirGlassTier.ACCENT,
+                                shape = capsuleShape,
+                                elevationOverride = 2.dp
+                            )
                     )
 
                     Row(

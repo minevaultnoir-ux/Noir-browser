@@ -113,7 +113,9 @@ import com.example.ui.theme.LightAccent
 import com.example.ui.theme.LightTextPrimary
 import com.example.ui.theme.LightTextSecondary
 import com.example.ui.theme.MyApplicationTheme
+import com.example.ui.theme.NoirGlassTier
 import com.example.ui.theme.PothTheme
+import com.example.ui.theme.noirGlassSurface
 import java.util.Locale
 
 /**
@@ -549,6 +551,8 @@ class MainActivity : ComponentActivity() {
                                 BrowserScreen.HOME -> {
                                     HomeScreen(
                                         shortcuts = shortcuts,
+                                        bookmarks = bookmarks,
+                                        history = history,
                                         privateMode = privateMode,
                                         onToggleLanguage = { viewModel.toggleLanguage() },
                                         onSearch = { raw ->
@@ -559,6 +563,10 @@ class MainActivity : ComponentActivity() {
                                         },
                                         onOpenShortcut = { shortcut ->
                                             val created = viewModel.openNewTab(shortcut.url, shortcut.title)
+                                            webViewPool.setActiveTab(created.id)
+                                        },
+                                        onOpenBookmark = { url, title ->
+                                            val created = viewModel.openNewTab(url, title)
                                             webViewPool.setActiveTab(created.id)
                                         },
                                         onAddShortcut = {
@@ -575,9 +583,18 @@ class MainActivity : ComponentActivity() {
                                     if (tab != null) {
                                         BrowseScreen(
                                             tab = tab,
+                                            allTabs = tabs,
                                             barsVisible = barsVisible && !isInPipMode,
                                             obtainWebView = { tabId, url, isPrivate ->
                                                 webViewPool.getOrCreate(tabId, url, isPrivate)
+                                            },
+                                            peekWebView = { tabId -> webViewPool.peek(tabId) },
+                                            onSelectTab = { tabId ->
+                                                viewModel.selectTab(tabId)
+                                                webViewPool.setActiveTab(tabId)
+                                            },
+                                            onCloseTab = { tabId ->
+                                                viewModel.closeTab(tabId)
                                             },
                                             onAddressTap = {
                                                 viewModel.openSheet(BrowserSheet.EditAddress(tab.url))
@@ -861,6 +878,8 @@ class MainActivity : ComponentActivity() {
                         is BrowserSheet.EditAddress -> {
                             EditAddressSheet(
                                 initialUrl = currentSheet.initialUrl,
+                                bookmarks = bookmarks,
+                                history = history,
                                 onSubmit = { raw ->
                                     val targetTab = viewModel.searchOrOpen(raw, openNewTab = false)
                                     if (targetTab != null) {
@@ -1352,31 +1371,26 @@ private fun ToastBanner(
 ) {
     if (message.isBlank()) return
     val colors = PothTheme.colors
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = colors.textPrimary,
-        shadowElevation = 4.dp,
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier
             .fillMaxWidth()
+            .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = RoundedCornerShape(999.dp))
             .clickable(onClick = onDismiss)
+            .padding(horizontal = 18.dp, vertical = 12.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
-        ) {
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = colors.bg,
-                modifier = Modifier.weight(1f)
-            )
-            Text(
-                text = stringResource(R.string.msg_close),
-                style = MaterialTheme.typography.labelLarge,
-                color = if (colors.isDark) colors.accent else Color(0xFF8BE2C6),
-                modifier = Modifier.padding(start = 12.dp)
-            )
-        }
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+            color = colors.textPrimary,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = stringResource(R.string.msg_close),
+            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.accent,
+            modifier = Modifier.padding(start = 12.dp)
+        )
     }
 }
