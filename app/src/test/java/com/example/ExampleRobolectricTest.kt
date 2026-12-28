@@ -6,6 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -38,8 +39,15 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_search_button").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_pages_button").assertIsDisplayed()
         composeRule.onNodeWithTag("nav_more_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("theme_switch_button").assertIsDisplayed()
         composeRule.onNodeWithTag("language_switch_button").assertIsDisplayed()
         composeRule.onNodeWithTag("home_space_chip").assertIsDisplayed()
+
+        // Toggle day -> dark -> day on Home screen
+        composeRule.onNodeWithTag("theme_switch_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("theme_switch_button").performClick()
+        composeRule.waitForIdle()
 
         assertTrue(
             "Expected English display name on default launch",
@@ -85,7 +93,7 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("nav_more_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("more_menu_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("menu_downloads").performClick()
+        composeRule.onNodeWithTag("menu_downloads").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("downloads_tab_active").assertIsDisplayed()
         composeRule.onNodeWithTag("downloads_tab_completed").assertIsDisplayed()
@@ -108,10 +116,10 @@ class ExampleRobolectricTest {
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
 
-        // Open More menu -> Usage Stats sheet
+        // Open More menu -> Privacy Report / Usage Stats sheet
         composeRule.onNodeWithTag("nav_more_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("menu_usage").performClick()
+        composeRule.onNodeWithTag("menu_privacy_report").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("usage_stats_sheet").assertIsDisplayed()
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
@@ -120,10 +128,13 @@ class ExampleRobolectricTest {
         // Open More menu -> Settings sheet and confirm search input renders
         composeRule.onNodeWithTag("nav_more_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("menu_settings").performClick()
+        composeRule.onNodeWithTag("menu_settings").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_sheet").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_search_input").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_light").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_dark").assertIsDisplayed()
+        composeRule.onNodeWithTag("appearance_system").assertIsDisplayed()
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
     }

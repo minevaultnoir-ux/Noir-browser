@@ -15,9 +15,11 @@ class BrowserRepository(
     val history: Flow<List<HistoryEntity>> = db.historyDao().observeAll()
     val downloads: Flow<List<DownloadEntity>> = db.downloadDao().observeAll()
     val spaces: Flow<List<ProjectSpaceEntity>> = db.spaceDao().observeAll()
+    val tabGroups: Flow<List<TabGroupEntity>> = db.tabGroupDao().observeAll()
     val closedTabs: Flow<List<ClosedTabEntity>> = db.closedTabDao().observeRecent()
     val offlinePages: Flow<List<OfflinePageEntity>> = db.offlinePageDao().observeAll()
     val siteSettings: Flow<List<SiteSettingEntity>> = db.siteSettingDao().observeAll()
+    val savedPasswords: Flow<List<SavedPasswordEntity>> = db.savedPasswordDao().observeAll()
     val usageDaily: Flow<List<UsageDailyEntity>> = db.usageDao().observeRecent()
     val prefs: StateFlow<BrowserPrefs> = preferences.state
 
@@ -31,7 +33,7 @@ class BrowserRepository(
                 ProjectSpaceEntity(
                     id = DownloadEntity.DEFAULT_SPACE_ID,
                     name = "Main",
-                    colorHex = 0xFF0B7A5B,
+                    colorHex = 0xFF007AFF,
                     profileName = "Default",
                     note = "",
                     createdAt = 0L
@@ -47,17 +49,21 @@ class BrowserRepository(
     suspend fun upsertShortcuts(list: List<ShortcutEntity>) = db.shortcutDao().upsertAll(list)
     suspend fun deleteShortcut(id: String) = db.shortcutDao().deleteById(id)
 
-    // Bookmarks
-    suspend fun saveBookmark(url: String, title: String) {
+    // Bookmarks with folders
+    suspend fun saveBookmark(url: String, title: String, folder: String = "") {
         if (!UrlUtils.isSafeHttpUrl(url)) return
         db.bookmarkDao().upsert(
             BookmarkEntity(
                 url = url,
                 title = title.ifBlank { UrlUtils.displayDomain(url) },
-                createdAt = System.currentTimeMillis()
+                createdAt = System.currentTimeMillis(),
+                folder = folder.trim()
             )
         )
     }
+
+    suspend fun updateBookmarkFolder(url: String, folder: String) =
+        db.bookmarkDao().updateFolder(url, folder.trim())
 
     suspend fun deleteBookmark(url: String) = db.bookmarkDao().deleteByUrl(url)
 
@@ -83,8 +89,14 @@ class BrowserRepository(
     suspend fun upsertSpace(space: ProjectSpaceEntity) = db.spaceDao().upsert(space)
     suspend fun deleteSpace(id: String) {
         db.savedTabDao().deleteBySpace(id)
+        db.tabGroupDao().deleteBySpace(id)
         db.spaceDao().deleteById(id)
     }
+
+    // Tab groups
+    suspend fun upsertTabGroup(group: TabGroupEntity) = db.tabGroupDao().upsert(group)
+    suspend fun renameTabGroup(id: String, newName: String) = db.tabGroupDao().rename(id, newName.trim())
+    suspend fun deleteTabGroup(id: String) = db.tabGroupDao().deleteById(id)
 
     // Persistent tabs
     suspend fun getSavedTabsOnce(): List<SavedTabEntity> = db.savedTabDao().getAllOnce()
@@ -125,6 +137,16 @@ class BrowserRepository(
 
     suspend fun deleteSiteSetting(host: String) =
         db.siteSettingDao().deleteByHost(host.lowercase(Locale.US))
+
+    // Saved passwords (encrypted via Android Keystore)
+    suspend fun getPasswordsForHost(host: String): List<SavedPasswordEntity> =
+        db.savedPasswordDao().getByHost(host.lowercase(Locale.US))
+
+    suspend fun savePassword(entry: SavedPasswordEntity) =
+        db.savedPasswordDao().upsert(entry.copy(host = entry.host.lowercase(Locale.US)))
+
+    suspend fun deletePassword(id: String) = db.savedPasswordDao().deleteById(id)
+    suspend fun clearPasswords() = db.savedPasswordDao().clearAll()
 
     // Usage stats
     suspend fun addUsage(bytesDelta: Long = 0L, adsDelta: Long = 0L) {
@@ -210,11 +232,12 @@ class BrowserRepository(
     // Preferences
     fun setLanguage(lang: String) = preferences.setLanguage(lang)
     fun setDesktopSite(enabled: Boolean) = preferences.setDesktopSite(enabled)
+    fun setAppearanceMode(mode: String) = preferences.setAppearanceMode(mode)
     fun setNightMode(enabled: Boolean) = preferences.setNightMode(enabled)
     fun setAdBlock(enabled: Boolean) = preferences.setAdBlock(enabled)
-    fun setDataSaver(enabled: Boolean) = preferences.setDataSaver(enabled)
     fun setAppLock(enabled: Boolean) = preferences.setAppLock(enabled)
-    fun setSearchEngine(engine: SearchEngine) = preferences.setSearchEngine(engine)
+    fun setPrivateLock(enabled: Boolean) = preferences.setPrivateLock(enabled)
+    fun setAutoCloseTabsMode(mode: String) = preferences.setAutoCloseTabsMode(mode)
     fun setTextZoom(zoom: Int) = preferences.setTextZoom(zoom)
     fun setActiveSpaceId(spaceId: String) = preferences.setActiveSpaceId(spaceId)
     fun saveSessionPointers(activeTabId: String?, lastScreen: String) =

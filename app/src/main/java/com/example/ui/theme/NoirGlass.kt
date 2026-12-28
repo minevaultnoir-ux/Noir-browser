@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -48,6 +47,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -55,12 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Unified NOIR Liquid Glass Design System.
- *
- * Uses cached GPU gradients, directional optical specular rims, subtle diagonal
- * inner light reflections, and calibrated emerald-tinted ambient shadows to
- * achieve crisp 60+ FPS iOS-inspired liquid glass aesthetics without expensive
- * live RenderEffect blurs over WebViews.
+ * Safari-inspired frosted translucent surface tokens.
+ * Falls back cleanly to plain translucent fills on low-RAM devices.
  */
 enum class NoirGlassTier {
     BAR,
@@ -74,6 +71,7 @@ enum class NoirGlassTier {
 @Immutable
 data class NoirGlassTokens(
     val fillBrush: Brush,
+    val plainFill: Color,
     val rimBrush: Brush,
     val sheenColor: Color,
     val ambientShadow: Color,
@@ -89,191 +87,151 @@ fun rememberNoirGlassTokens(tier: NoirGlassTier): NoirGlassTokens {
         when (tier) {
             NoirGlassTier.BAR -> if (colors.isDark) {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xF52A323B), Color(0xEC1E242B))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.20f), colors.border.copy(alpha = 0.55f))
-                    ),
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xEB262629), Color(0xE01C1C1E))),
+                    plainFill = Color(0xE81C1C1E),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), colors.border.copy(alpha = 0.60f))),
                     sheenColor = Color.White.copy(alpha = 0.06f),
-                    ambientShadow = Color.Black.copy(alpha = 0.48f),
-                    spotShadow = colors.accent.copy(alpha = 0.18f),
+                    ambientShadow = Color.Black.copy(alpha = 0.55f),
+                    spotShadow = Color.Black.copy(alpha = 0.35f),
                     elevation = 10.dp,
-                    borderWidth = 1.dp
+                    borderWidth = 0.8.dp
                 )
             } else {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xFAFFFFFF), Color(0xF2EFF4F2))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.96f), colors.border.copy(alpha = 0.85f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.55f),
-                    ambientShadow = Color(0xFF0A241C).copy(alpha = 0.14f),
-                    spotShadow = colors.accent.copy(alpha = 0.12f),
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xEBFFFFFF), Color(0xE0F2F2F7))),
+                    plainFill = Color(0xEAFFFFFF),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.96f), colors.border.copy(alpha = 0.72f))),
+                    sheenColor = Color.White.copy(alpha = 0.50f),
+                    ambientShadow = Color.Black.copy(alpha = 0.14f),
+                    spotShadow = Color.Black.copy(alpha = 0.08f),
                     elevation = 10.dp,
-                    borderWidth = 1.dp
+                    borderWidth = 0.8.dp
                 )
             }
 
             NoirGlassTier.CARD -> if (colors.isDark) {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xEB232A32), Color(0xE01B2026))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.14f), colors.border.copy(alpha = 0.48f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.04f),
-                    ambientShadow = Color.Black.copy(alpha = 0.34f),
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xF51E1E20), Color(0xF01C1C1E))),
+                    plainFill = Color(0xFF1C1C1E),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.12f), colors.border.copy(alpha = 0.45f))),
+                    sheenColor = Color.White.copy(alpha = 0.03f),
+                    ambientShadow = Color.Black.copy(alpha = 0.35f),
                     spotShadow = Color.Black.copy(alpha = 0.22f),
-                    elevation = 5.dp,
-                    borderWidth = 1.dp
+                    elevation = 3.dp,
+                    borderWidth = 0.7.dp
                 )
             } else {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xFAFFFFFF), Color(0xF5F2F6F4))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.94f), colors.border.copy(alpha = 0.80f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.45f),
-                    ambientShadow = Color(0xFF0E231D).copy(alpha = 0.08f),
-                    spotShadow = Color(0xFF0B7A5B).copy(alpha = 0.06f),
-                    elevation = 4.dp,
-                    borderWidth = 1.dp
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xFCFFFFFF), Color(0xF8F9F9FB))),
+                    plainFill = Color(0xFFFFFFFF),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White, colors.border.copy(alpha = 0.65f))),
+                    sheenColor = Color.White.copy(alpha = 0.40f),
+                    ambientShadow = Color.Black.copy(alpha = 0.06f),
+                    spotShadow = Color.Black.copy(alpha = 0.04f),
+                    elevation = 2.dp,
+                    borderWidth = 0.7.dp
                 )
             }
 
             NoirGlassTier.OVERLAY -> if (colors.isDark) {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xF7242B33), Color(0xF5181D23))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.20f), colors.border.copy(alpha = 0.50f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.06f),
-                    ambientShadow = Color.Black.copy(alpha = 0.58f),
-                    spotShadow = colors.accent.copy(alpha = 0.18f),
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xF5222225), Color(0xF51C1C1E))),
+                    plainFill = Color(0xF71C1C1E),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.18f), colors.border.copy(alpha = 0.50f))),
+                    sheenColor = Color.White.copy(alpha = 0.05f),
+                    ambientShadow = Color.Black.copy(alpha = 0.60f),
+                    spotShadow = Color.Black.copy(alpha = 0.35f),
                     elevation = 16.dp,
-                    borderWidth = 1.dp
+                    borderWidth = 0.8.dp
                 )
             } else {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xFCFFFFFF), Color(0xF7F2F6F5))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White, colors.border.copy(alpha = 0.78f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.65f),
-                    ambientShadow = Color(0xFF092119).copy(alpha = 0.18f),
-                    spotShadow = colors.accent.copy(alpha = 0.12f),
-                    elevation = 16.dp,
-                    borderWidth = 1.dp
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xF8FFFFFF), Color(0xF5F2F2F7))),
+                    plainFill = Color(0xF8F2F2F7),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White, colors.border.copy(alpha = 0.68f))),
+                    sheenColor = Color.White.copy(alpha = 0.58f),
+                    ambientShadow = Color.Black.copy(alpha = 0.16f),
+                    spotShadow = Color.Black.copy(alpha = 0.10f),
+                    elevation = 14.dp,
+                    borderWidth = 0.8.dp
                 )
             }
 
             NoirGlassTier.ACCENT -> if (colors.isDark) {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(colors.accent.copy(alpha = 0.28f), colors.accent.copy(alpha = 0.14f))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(colors.accent.copy(alpha = 0.48f), colors.accent.copy(alpha = 0.18f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.08f),
-                    ambientShadow = colors.accent.copy(alpha = 0.22f),
-                    spotShadow = colors.accent.copy(alpha = 0.18f),
-                    elevation = 6.dp,
-                    borderWidth = 1.dp
+                    fillBrush = Brush.verticalGradient(listOf(colors.accent.copy(alpha = 0.28f), colors.accent.copy(alpha = 0.18f))),
+                    plainFill = colors.accent.copy(alpha = 0.22f),
+                    rimBrush = Brush.verticalGradient(listOf(colors.accent.copy(alpha = 0.55f), colors.accent.copy(alpha = 0.22f))),
+                    sheenColor = Color.White.copy(alpha = 0.06f),
+                    ambientShadow = colors.accent.copy(alpha = 0.18f),
+                    spotShadow = colors.accent.copy(alpha = 0.14f),
+                    elevation = 4.dp,
+                    borderWidth = 0.8.dp
                 )
             } else {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xFFF0FAF6), colors.accentSoft)
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.90f), colors.accent.copy(alpha = 0.34f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.60f),
-                    ambientShadow = colors.accent.copy(alpha = 0.16f),
-                    spotShadow = colors.accent.copy(alpha = 0.12f),
-                    elevation = 6.dp,
-                    borderWidth = 1.dp
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xFFEAF3FF), colors.accentSoft)),
+                    plainFill = colors.accentSoft,
+                    rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.90f), colors.accent.copy(alpha = 0.35f))),
+                    sheenColor = Color.White.copy(alpha = 0.45f),
+                    ambientShadow = colors.accent.copy(alpha = 0.12f),
+                    spotShadow = colors.accent.copy(alpha = 0.10f),
+                    elevation = 4.dp,
+                    borderWidth = 0.8.dp
                 )
             }
 
             NoirGlassTier.PRIVATE -> if (colors.isDark) {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xF5302742), Color(0xEC221C2E))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(colors.privateInk.copy(alpha = 0.34f), colors.privateInk.copy(alpha = 0.14f))
-                    ),
-                    sheenColor = colors.privateInk.copy(alpha = 0.08f),
-                    ambientShadow = Color.Black.copy(alpha = 0.44f),
-                    spotShadow = colors.privateInk.copy(alpha = 0.18f),
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xF02C2C30), Color(0xEC1C1C20))),
+                    plainFill = Color(0xF01F1F24),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.22f), colors.border)),
+                    sheenColor = Color.White.copy(alpha = 0.05f),
+                    ambientShadow = Color.Black.copy(alpha = 0.45f),
+                    spotShadow = Color.Black.copy(alpha = 0.25f),
                     elevation = 8.dp,
-                    borderWidth = 1.dp
+                    borderWidth = 0.8.dp
                 )
             } else {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xFAF8F5FC), Color(0xF2EFEAF8))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White, colors.privateInk.copy(alpha = 0.28f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.55f),
-                    ambientShadow = colors.privateInk.copy(alpha = 0.12f),
-                    spotShadow = colors.privateInk.copy(alpha = 0.10f),
-                    elevation = 7.dp,
-                    borderWidth = 1.dp
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xF0E8E8EE), Color(0xE8DCDCE4))),
+                    plainFill = Color(0xECECECF2),
+                    rimBrush = Brush.verticalGradient(listOf(Color.White, colors.border)),
+                    sheenColor = Color.White.copy(alpha = 0.40f),
+                    ambientShadow = Color.Black.copy(alpha = 0.12f),
+                    spotShadow = Color.Black.copy(alpha = 0.08f),
+                    elevation = 6.dp,
+                    borderWidth = 0.8.dp
                 )
             }
 
             NoirGlassTier.DANGER -> if (colors.isDark) {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(colors.danger.copy(alpha = 0.24f), colors.danger.copy(alpha = 0.12f))
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(colors.danger.copy(alpha = 0.40f), colors.danger.copy(alpha = 0.16f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.05f),
-                    ambientShadow = colors.danger.copy(alpha = 0.16f),
-                    spotShadow = Color.Black.copy(alpha = 0.22f),
-                    elevation = 3.dp,
-                    borderWidth = 0.9.dp
+                    fillBrush = Brush.verticalGradient(listOf(colors.danger.copy(alpha = 0.24f), colors.danger.copy(alpha = 0.14f))),
+                    plainFill = colors.dangerSoft,
+                    rimBrush = Brush.verticalGradient(listOf(colors.danger.copy(alpha = 0.45f), colors.danger.copy(alpha = 0.18f))),
+                    sheenColor = Color.White.copy(alpha = 0.04f),
+                    ambientShadow = colors.danger.copy(alpha = 0.14f),
+                    spotShadow = Color.Black.copy(alpha = 0.18f),
+                    elevation = 2.dp,
+                    borderWidth = 0.8.dp
                 )
             } else {
                 NoirGlassTokens(
-                    fillBrush = Brush.verticalGradient(
-                        listOf(Color(0xFFFFF5F5), colors.dangerSoft)
-                    ),
-                    rimBrush = Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.90f), colors.danger.copy(alpha = 0.28f))
-                    ),
-                    sheenColor = Color.White.copy(alpha = 0.55f),
-                    ambientShadow = colors.danger.copy(alpha = 0.10f),
+                    fillBrush = Brush.verticalGradient(listOf(Color(0xFFFFF2F1), colors.dangerSoft)),
+                    plainFill = colors.dangerSoft,
+                    rimBrush = Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.85f), colors.danger.copy(alpha = 0.30f))),
+                    sheenColor = Color.White.copy(alpha = 0.40f),
+                    ambientShadow = colors.danger.copy(alpha = 0.08f),
                     spotShadow = Color.Black.copy(alpha = 0.04f),
                     elevation = 2.dp,
-                    borderWidth = 0.9.dp
+                    borderWidth = 0.8.dp
                 )
             }
         }
     }
 }
 
-/**
- * Applies NOIR's layered optical glass surface (soft shadow + clipped frosted fill +
- * subtle diagonal top sheen + specular hairline rim).
- */
 @Composable
 fun Modifier.noirGlassSurface(
     tier: NoirGlassTier = NoirGlassTier.CARD,
@@ -282,70 +240,63 @@ fun Modifier.noirGlassSurface(
     elevationOverride: Dp? = null
 ): Modifier {
     val tokens = rememberNoirGlassTokens(tier)
-    val elev = elevationOverride ?: tokens.elevation
+    val reducedEffects = LocalReducedEffects.current
+    val elev = if (reducedEffects) 0.dp else (elevationOverride ?: tokens.elevation)
     val rimModifier = if (borderOverride != null) {
-        Modifier.border(width = 1.25.dp, color = borderOverride, shape = shape)
+        Modifier.border(width = 1.5.dp, color = borderOverride, shape = shape)
     } else {
         Modifier.border(width = tokens.borderWidth, brush = tokens.rimBrush, shape = shape)
     }
-    return this
-        .shadow(
-            elevation = elev,
-            shape = shape,
-            ambientColor = tokens.ambientShadow,
-            spotColor = tokens.spotShadow
-        )
-        .clip(shape)
-        .background(tokens.fillBrush)
-        .drawWithCache {
-            // Cache upper-left specular reflection brush so 120Hz scrolling allocates zero shaders per frame
-            val sheenBrush = Brush.linearGradient(
-                colors = listOf(tokens.sheenColor, Color.Transparent),
-                start = Offset.Zero,
-                end = Offset(size.width * 0.65f, size.height * 0.65f)
+    return if (reducedEffects) {
+        this
+            .clip(shape)
+            .background(tokens.plainFill)
+            .then(rimModifier)
+    } else {
+        this
+            .shadow(
+                elevation = elev,
+                shape = shape,
+                ambientColor = tokens.ambientShadow,
+                spotColor = tokens.spotShadow
             )
-            onDrawBehind {
-                drawRect(brush = sheenBrush)
+            .clip(shape)
+            .background(tokens.fillBrush)
+            .drawWithCache {
+                val sheenBrush = Brush.linearGradient(
+                    colors = listOf(tokens.sheenColor, Color.Transparent),
+                    start = Offset.Zero,
+                    end = Offset(size.width * 0.65f, size.height * 0.65f)
+                )
+                onDrawBehind { drawRect(brush = sheenBrush) }
             }
-        }
-        .then(rimModifier)
+            .then(rimModifier)
+    }
 }
 
-/**
- * Solid luminous emerald NOIR pill button with specular rim and spring press physics.
- */
 @Composable
 fun NoirGlassPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color? = null,
     enabled: Boolean = true,
-    height: Dp = 52.dp,
+    height: Dp = 50.dp,
     shape: Shape = RoundedCornerShape(999.dp),
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp),
     testTag: String? = null,
     content: @Composable RowScope.() -> Unit
 ) {
     val colors = PothTheme.colors
+    val haptic = LocalHapticFeedback.current
     val base = containerColor ?: colors.accent
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
-        label = "glass_primary_btn_scale"
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "primary_btn_scale"
     )
-    val fillBrush = remember(base, enabled) {
-        if (!enabled) {
-            Brush.verticalGradient(listOf(base.copy(alpha = 0.45f), base.copy(alpha = 0.40f)))
-        } else {
-            Brush.verticalGradient(listOf(base.copy(alpha = 0.96f), base))
-        }
-    }
-    val rimBrush = remember(base) {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = 0.42f), Color.Black.copy(alpha = 0.12f)))
-    }
-
+    val fillColor = if (enabled) base else base.copy(alpha = 0.42f)
     val tagMod = if (testTag != null) Modifier.testTag(testTag) else Modifier
     Box(
         contentAlignment = Alignment.Center,
@@ -356,30 +307,16 @@ fun NoirGlassPrimaryButton(
                 scaleX = scale
                 scaleY = scale
             }
-            .shadow(
-                elevation = if (enabled) 8.dp else 0.dp,
-                shape = shape,
-                ambientColor = base.copy(alpha = 0.30f),
-                spotColor = base.copy(alpha = 0.24f)
-            )
             .clip(shape)
-            .background(fillBrush)
-            .drawWithCache {
-                val topSheen = Brush.verticalGradient(
-                    colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                    startY = 0f,
-                    endY = size.height * 0.55f
-                )
-                onDrawBehind {
-                    drawRect(brush = topSheen)
-                }
-            }
-            .border(width = 0.9.dp, brush = rimBrush, shape = shape)
+            .background(fillColor)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             )
             .padding(contentPadding)
             .then(tagMod)
@@ -394,9 +331,6 @@ fun NoirGlassPrimaryButton(
     }
 }
 
-/**
- * Clickable frosted glass capsule chip/action button with spring press physics.
- */
 @Composable
 fun NoirGlassCapsule(
     onClick: () -> Unit,
@@ -409,15 +343,15 @@ fun NoirGlassCapsule(
     testTag: String? = null,
     content: @Composable RowScope.() -> Unit
 ) {
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.94f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
-        label = "glass_capsule_scale"
+        targetValue = if (pressed && enabled) 0.95f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+        label = "capsule_scale"
     )
     val tagMod = if (testTag != null) Modifier.testTag(testTag) else Modifier
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -432,7 +366,10 @@ fun NoirGlassCapsule(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             )
             .padding(contentPadding)
             .then(tagMod),
@@ -440,9 +377,6 @@ fun NoirGlassCapsule(
     )
 }
 
-/**
- * Circular 48.dp minimum-target glass icon button for toolbars, sheets, and media controls.
- */
 @Composable
 fun NoirGlassIconButton(
     icon: ImageVector,
@@ -453,16 +387,17 @@ fun NoirGlassIconButton(
     tint: Color? = null,
     enabled: Boolean = true,
     visualSize: Dp = 40.dp,
-    iconSize: Dp = 20.dp,
+    iconSize: Dp = 22.dp,
     testTag: String? = null
 ) {
     val colors = PothTheme.colors
+    val haptic = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed && enabled) 0.90f else 1f,
-        animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
-        label = "glass_icon_btn_scale"
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMediumLow),
+        label = "icon_btn_scale"
     )
     val resolvedTint by animateColorAsState(
         targetValue = when {
@@ -471,10 +406,9 @@ fun NoirGlassIconButton(
             else -> colors.textPrimary
         },
         animationSpec = tween(160),
-        label = "glass_icon_btn_tint"
+        label = "icon_btn_tint"
     )
     val tagMod = if (testTag != null) Modifier.testTag(testTag) else Modifier
-
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
@@ -483,7 +417,10 @@ fun NoirGlassIconButton(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
-                onClick = onClick
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             )
             .then(tagMod)
     ) {
@@ -495,7 +432,7 @@ fun NoirGlassIconButton(
                     scaleX = scale
                     scaleY = scale
                 }
-                .noirGlassSurface(tier = tier, shape = CircleShape, elevationOverride = 4.dp)
+                .noirGlassSurface(tier = tier, shape = CircleShape, elevationOverride = 3.dp)
         ) {
             Icon(
                 imageVector = icon,
@@ -507,10 +444,6 @@ fun NoirGlassIconButton(
     }
 }
 
-/**
- * Floating translucent glass container used inside ModalBottomSheet (containerColor = Transparent)
- * so every sheet shares the exact same NOIR optical glass membrane, handle, and elevation.
- */
 @Composable
 fun NoirGlassSheetContainer(
     modifier: Modifier = Modifier,
@@ -518,38 +451,36 @@ fun NoirGlassSheetContainer(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val colors = PothTheme.colors
-    val sheetShape = RoundedCornerShape(30.dp)
+    val sheetShape = RoundedCornerShape(28.dp)
     val tagMod = if (testTag != null) Modifier.testTag(testTag) else Modifier
-
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 10.dp, vertical = 10.dp)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = sheetShape)
-                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
                 .padding(bottom = 8.dp)
                 .then(tagMod)
         ) {
-            // Optical glass drag handle capsule
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 2.dp, bottom = 10.dp),
+                    .padding(top = 2.dp, bottom = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .width(40.dp)
-                        .height(4.5.dp)
+                        .width(38.dp)
+                        .height(4.dp)
                         .clip(RoundedCornerShape(999.dp))
                         .background(
-                            if (colors.isDark) Color.White.copy(alpha = 0.24f)
-                            else colors.textSecondary.copy(alpha = 0.28f)
+                            if (colors.isDark) Color.White.copy(alpha = 0.28f)
+                            else colors.textSecondary.copy(alpha = 0.30f)
                         )
                 )
             }
@@ -558,27 +489,20 @@ fun NoirGlassSheetContainer(
     }
 }
 
-/**
- * Floating rounded glass dialog shell used across all in-app confirmation and editor dialogs.
- */
 @Composable
 fun NoirGlassDialogContainer(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(28.dp)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = shape)
-            .padding(22.dp),
+            .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = RoundedCornerShape(28.dp))
+            .padding(20.dp),
         content = content
     )
 }
 
-/**
- * Subtle section card inside glass sheets/settings for clean visual grouping.
- */
 @Composable
 fun NoirGlassGroupCard(
     modifier: Modifier = Modifier,
@@ -589,30 +513,24 @@ fun NoirGlassGroupCard(
             .fillMaxWidth()
             .noirGlassSurface(
                 tier = NoirGlassTier.CARD,
-                shape = RoundedCornerShape(22.dp),
-                elevationOverride = 2.dp
+                shape = RoundedCornerShape(16.dp),
+                elevationOverride = 1.dp
             )
-            .padding(horizontal = 6.dp, vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         content = content
     )
 }
 
-/**
- * Optical hairline divider calibrated for frosted glass membranes.
- */
 @Composable
 fun NoirGlassDivider(modifier: Modifier = Modifier) {
     val colors = PothTheme.colors
     HorizontalDivider(
-        color = if (colors.isDark) Color.White.copy(alpha = 0.08f) else colors.border.copy(alpha = 0.62f),
-        thickness = 0.8.dp,
-        modifier = modifier.padding(horizontal = 10.dp)
+        color = if (colors.isDark) Color.White.copy(alpha = 0.10f) else colors.border.copy(alpha = 0.65f),
+        thickness = 0.6.dp,
+        modifier = modifier.padding(horizontal = 12.dp)
     )
 }
 
-/**
- * Compact uppercase/semi-bold glass section header label for grouped sheets & menus.
- */
 @Composable
 fun NoirGlassSectionLabel(
     text: String,
@@ -621,12 +539,12 @@ fun NoirGlassSectionLabel(
     val colors = PothTheme.colors
     Text(
         text = text,
-        style = MaterialTheme.typography.labelLarge.copy(
+        style = MaterialTheme.typography.labelMedium.copy(
             fontSize = 12.5.sp,
             fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.4.sp
+            letterSpacing = 0.3.sp
         ),
         color = colors.textSecondary,
-        modifier = modifier.padding(start = 10.dp, end = 10.dp, top = 10.dp, bottom = 6.dp)
+        modifier = modifier.padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)
     )
 }

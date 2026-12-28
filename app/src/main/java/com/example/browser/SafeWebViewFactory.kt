@@ -95,7 +95,16 @@ interface WebViewCallbacks {
     fun isDataSaver(): Boolean
     fun isNightMode(): Boolean
     fun textZoomPercent(): Int
+    fun getSiteTextZoom(host: String?): Int = textZoomPercent()
     fun getSitePermission(host: String, isCamera: Boolean): Boolean?
+    fun getSiteLocationPermission(host: String): Boolean? = null
+    fun onLocationPrompt(tabId: String, origin: String, originHost: String, callback: GeolocationPermissions.Callback) {
+        callback.invoke(origin, false, false)
+    }
+    fun getHiddenSelectorsForHost(host: String?): String = ""
+    fun onElementHidden(tabId: String, host: String, selector: String) {}
+    fun onPasswordSubmitted(tabId: String, host: String, username: String, password: String) {}
+    fun onLinkLongPressed(tabId: String, url: String) {}
     fun getInitialScrollY(tabId: String): Int
 }
 
@@ -307,7 +316,7 @@ object SafeWebViewFactory {
                 callbacks.onScrollChanged(tabId, t, oldt)
             }
         }.apply {
-            setBackgroundColor(if (callbacks.isNightMode()) Color.parseColor("#14171A") else Color.WHITE)
+            setBackgroundColor(if (callbacks.isNightMode()) Color.BLACK else Color.WHITE)
             // Rely on the Activity's hardwareAccelerated compositor directly instead of
             // forcing an extra offscreen hardware layer buffer on the WebView.
             isFocusable = true
@@ -325,7 +334,7 @@ object SafeWebViewFactory {
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = false
-            setGeolocationEnabled(false)
+            setGeolocationEnabled(true)
             @Suppress("DEPRECATION")
             saveFormData = false
             @Suppress("DEPRECATION")
@@ -360,7 +369,7 @@ object SafeWebViewFactory {
             webView = webView,
             desktopSite = callbacks.isDesktopSiteForHost(initialHost),
             dataSaver = callbacks.isDataSaver(),
-            textZoom = callbacks.textZoomPercent()
+            textZoom = callbacks.getSiteTextZoom(initialHost)
         )
 
         // Ensure cookies stay enabled on normal spaces (never wiped!).
@@ -386,6 +395,58 @@ object SafeWebViewFactory {
             },
             "NoirBlobBridge"
         )
+
+        // Bridge for distraction hider & HTTPS password save prompt (never active in private mode)
+        webView.addJavascriptInterface(
+            object {
+                @JavascriptInterface
+                fun onElementHidden(selector: String?) {
+                    val clean = selector?.trim().orEmpty()
+                    if (clean.isEmpty() || clean.length > 200) return
+                    webView.post {
+                        val host = UrlUtils.extractHost(webView.url).orEmpty()
+                        if (host.isNotBlank()) {
+                            callbacks.onElementHidden(tabId, host, clean)
+                        }
+                    }
+                }
+
+                @JavascriptInterface
+                fun onPasswordSubmit(host: String?, username: String?, password: String?) {
+                    if (isPrivate) return
+                    val cleanHost = host?.trim()?.lowercase(Locale.US).orEmpty()
+                    val cleanPass = password.orEmpty()
+                    if (cleanHost.isBlank() || cleanPass.isEmpty() || cleanPass.length > 256) return
+                    webView.post {
+                        if (UrlUtils.isSecureUrl(webView.url)) {
+                            callbacks.onPasswordSubmitted(
+                                tabId = tabId,
+                                host = cleanHost,
+                                username = username?.trim().orEmpty().take(128),
+                                password = cleanPass
+                            )
+                        }
+                    }
+                }
+            },
+            "NoirVaultBridge"
+        )
+
+        // Long-press link preview & action sheet
+        webView.setOnLongClickListener { view ->
+            val hit = (view as? WebView)?.hitTestResult ?: return@setOnLongClickListener false
+            val type = hit.type
+            val extra = hit.extra?.trim().orEmpty()
+            if ((type == WebView.HitTestResult.SRC_ANCHOR_TYPE ||
+                    type == WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE) &&
+                UrlUtils.isSafeHttpUrl(extra)
+            ) {
+                callbacks.onLinkLongPressed(tabId, extra)
+                true
+            } else {
+                false
+            }
+        }
 
         webView.setFindListener { activeMatchOrdinal, numberOfMatches, isDoneCounting ->
             if (isDoneCounting) {
@@ -565,7 +626,12 @@ private class NoirWebViewClient(
                 view.settings.allowFileAccess = false
             }
             val desktop = callbacks.isDesktopSiteForHost(currentMainHost)
-            SafeWebViewFactory.applySettings(view, desktop, callbacks.isDataSaver(), callbacks.textZoomPercent())
+            SafeWebViewFactory.applySettings(
+                view,
+                desktop,
+                callbacks.isDataSaver(),
+                callbacks.getSiteTextZoom(currentMainHost)
+            )
             callbacks.onErrorCleared(tabId)
             callbacks.onPageStarted(tabId, url)
         }
@@ -597,6 +663,13 @@ private class NoirWebViewClient(
                 }
                 if (callbacks.isDesktopSiteForHost(currentMainHost)) {
                     SafeWebViewFactory.injectDesktopViewport(view)
+                }
+                val hidden = callbacks.getHiddenSelectorsForHost(currentMainHost)
+                if (hidden.isNotBlank()) {
+                    PageTools.injectHiddenSelectors(view, hidden)
+                }
+                if (UrlUtils.isSecureUrl(finalUrl)) {
+                    PageTools.injectPasswordCaptureHook(view)
                 }
                 if (pendingScrollRestore) {
                     val savedY = callbacks.getInitialScrollY(tabId)
@@ -741,7 +814,22 @@ private class NoirWebChromeClient(
         origin: String?,
         callback: GeolocationPermissions.Callback?
     ) {
-        callback?.invoke(origin, false, false)
+        val cb = callback ?: return
+        val orig = origin.orEmpty()
+        val host = UrlUtils.extractHost(orig).orEmpty()
+        val setting = if (host.isNotBlank()) callbacks.getSiteLocationPermission(host) else null
+        val hasOsLoc = androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.ACCESS_FINE_LOCATION
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.ACCESS_COARSE_LOCATION
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        when {
+            setting == false -> cb.invoke(orig, false, false)
+            setting == true && hasOsLoc -> cb.invoke(orig, true, false)
+            else -> callbacks.onLocationPrompt(tabId, orig, host, cb)
+        }
     }
 
     override fun onCreateWindow(

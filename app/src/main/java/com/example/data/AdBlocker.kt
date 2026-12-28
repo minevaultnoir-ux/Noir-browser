@@ -49,10 +49,13 @@ object UrlUtils {
         }
     }
 
-    fun googleTranslateToBanglaUrl(targetUrl: String): String {
+    fun googleTranslateToBanglaUrl(targetUrl: String): String = translateUrl(targetUrl, "bn")
+
+    fun translateUrl(targetUrl: String, targetLang: String): String {
         val clean = stripControlChars(targetUrl).trim()
         val encoded = URLEncoder.encode(clean, "UTF-8")
-        return "https://translate.google.com/translate?sl=auto&tl=bn&u=$encoded"
+        val lang = if (targetLang == "bn") "bn" else "en"
+        return "https://translate.google.com/translate?sl=auto&tl=$lang&u=$encoded"
     }
 
     fun extractHost(url: String?): String? {

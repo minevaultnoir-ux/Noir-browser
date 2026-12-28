@@ -121,6 +121,9 @@ class BrowserStabilityUnitTest {
         context.getSharedPreferences("poth_browser_prefs", Context.MODE_PRIVATE).edit().clear().commit()
 
         val prefs = BrowserPreferences(context)
+        assertEquals(BrowserPreferences.APPEARANCE_LIGHT, prefs.state.value.appearanceMode)
+        assertFalse(prefs.state.value.nightMode)
+
         prefs.setTextZoom(300)
         assertEquals(160, prefs.state.value.textZoom)
         prefs.setTextZoom(20)
@@ -128,15 +131,26 @@ class BrowserStabilityUnitTest {
 
         prefs.setLanguage("bn")
         prefs.setActiveSpaceId("space_timber")
-        prefs.setNightMode(true)
-        prefs.setDataSaver(true)
+        prefs.setAppearanceMode(BrowserPreferences.APPEARANCE_DARK)
+        prefs.setAutoCloseTabsMode(BrowserPreferences.AUTO_CLOSE_1W)
+        prefs.setPrivateLock(true)
 
         val reloaded = BrowserPreferences(context)
         assertEquals("bn", reloaded.state.value.language)
         assertEquals("space_timber", reloaded.state.value.activeSpaceId)
         assertTrue(reloaded.state.value.nightMode)
-        assertTrue(reloaded.state.value.dataSaverEnabled)
+        assertEquals(BrowserPreferences.APPEARANCE_DARK, reloaded.state.value.appearanceMode)
+        reloaded.setAppearanceMode("invalid_mode")
+        assertEquals(BrowserPreferences.APPEARANCE_LIGHT, reloaded.state.value.appearanceMode)
+        assertFalse(reloaded.state.value.nightMode)
+        reloaded.setAppearanceMode(BrowserPreferences.APPEARANCE_DARK)
+        assertEquals(BrowserPreferences.AUTO_CLOSE_1W, reloaded.state.value.autoCloseTabsMode)
+        assertTrue(reloaded.state.value.privateLockEnabled)
         assertEquals(70, reloaded.state.value.textZoom)
+        assertEquals(null, BrowserPreferences.autoCloseThresholdMs(BrowserPreferences.AUTO_CLOSE_NEVER))
+        assertEquals(7L * 24L * 60L * 60L * 1000L, BrowserPreferences.autoCloseThresholdMs(BrowserPreferences.AUTO_CLOSE_1W))
+        assertTrue(UrlUtils.translateUrl("https://example.com", "bn").contains("tl=bn"))
+        assertTrue(UrlUtils.translateUrl("https://example.com", "en").contains("tl=en"))
     }
 
     @Test

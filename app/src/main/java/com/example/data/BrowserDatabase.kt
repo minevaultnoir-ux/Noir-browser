@@ -14,13 +14,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         HistoryEntity::class,
         DownloadEntity::class,
         ProjectSpaceEntity::class,
+        TabGroupEntity::class,
         SavedTabEntity::class,
         ClosedTabEntity::class,
         OfflinePageEntity::class,
         SiteSettingEntity::class,
+        SavedPasswordEntity::class,
         UsageDailyEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = false
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -29,10 +31,12 @@ abstract class BrowserDatabase : RoomDatabase() {
     abstract fun historyDao(): HistoryDao
     abstract fun downloadDao(): DownloadDao
     abstract fun spaceDao(): SpaceDao
+    abstract fun tabGroupDao(): TabGroupDao
     abstract fun savedTabDao(): SavedTabDao
     abstract fun closedTabDao(): ClosedTabDao
     abstract fun offlinePageDao(): OfflinePageDao
     abstract fun siteSettingDao(): SiteSettingDao
+    abstract fun savedPasswordDao(): SavedPasswordDao
     abstract fun usageDao(): UsageDao
 
     companion object {
@@ -133,6 +137,38 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bookmarks ADD COLUMN folder TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE site_settings ADD COLUMN locationAllowed INTEGER")
+                db.execSQL("ALTER TABLE site_settings ADD COLUMN textZoom INTEGER")
+                db.execSQL("ALTER TABLE site_settings ADD COLUMN hiddenSelectors TEXT NOT NULL DEFAULT ''")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS tab_groups (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        spaceId TEXT NOT NULL,
+                        name TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS saved_passwords (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        host TEXT NOT NULL,
+                        username TEXT NOT NULL,
+                        encryptedPassword TEXT NOT NULL,
+                        iv TEXT NOT NULL,
+                        updatedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -140,7 +176,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                     BrowserDatabase::class.java,
                     "poth_browser.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { INSTANCE = it }
             }

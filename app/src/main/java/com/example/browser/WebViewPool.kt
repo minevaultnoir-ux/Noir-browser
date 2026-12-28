@@ -27,6 +27,7 @@ class WebViewPool(
     private val pool = LinkedHashMap<String, WebView>(maxLive + 1, 0.75f, true)
     private val tabPrivacy = mutableMapOf<String, Boolean>()
     private val pausedIds = mutableSetOf<String>()
+    private val thumbnails = LinkedHashMap<String, android.graphics.Bitmap>(12, 0.75f, true)
     private var activeTabIds: Set<String> = emptySet()
     private var isHostResumed: Boolean = true
     private var allowBackgroundMedia: Boolean = false
@@ -92,6 +93,23 @@ class WebViewPool(
     }
 
     fun peek(tabId: String): WebView? = pool[tabId]
+
+    fun getThumbnail(tabId: String): android.graphics.Bitmap? = thumbnails[tabId]
+
+    fun captureThumbnail(tabId: String): android.graphics.Bitmap? {
+        val wv = pool[tabId] ?: return thumbnails[tabId]
+        val bmp = PageTools.captureThumbnail(wv) ?: return thumbnails[tabId]
+        val old = thumbnails.put(tabId, bmp)
+        if (old != null && old !== bmp && !old.isRecycled) {
+            runCatching { old.recycle() }
+        }
+        while (thumbnails.size > 16) {
+            val eldest = thumbnails.entries.firstOrNull() ?: break
+            thumbnails.remove(eldest.key)
+            if (!eldest.value.isRecycled) runCatching { eldest.value.recycle() }
+        }
+        return bmp
+    }
 
     fun pauseInactiveTabs() {
         pool.forEach { (id, wv) ->
@@ -185,6 +203,7 @@ class WebViewPool(
     fun removeAndDestroy(tabId: String) {
         tabPrivacy.remove(tabId)
         pausedIds.remove(tabId)
+        thumbnails.remove(tabId)?.let { if (!it.isRecycled) runCatching { it.recycle() } }
         pool.remove(tabId)?.let { safelyDestroy(it) }
     }
 
@@ -248,6 +267,10 @@ class WebViewPool(
             pausedIds.remove(id)
             pool.remove(id)?.let { safelyDestroy(it) }
         }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW || level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            thumbnails.values.forEach { if (!it.isRecycled) runCatching { it.recycle() } }
+            thumbnails.clear()
+        }
         if (!isHostResumed && !allowBackgroundMedia) {
             pool.entries.firstOrNull()?.value?.let { ensureTimersPaused(it) }
         }
@@ -258,6 +281,8 @@ class WebViewPool(
         pool.clear()
         tabPrivacy.clear()
         pausedIds.clear()
+        thumbnails.values.forEach { if (!it.isRecycled) runCatching { it.recycle() } }
+        thumbnails.clear()
         all.forEach { safelyDestroy(it) }
         stateIoExecutor.shutdown()
     }
@@ -342,6 +367,7 @@ class WebViewPool(
             webView.onPause()
             webView.stopLoading()
             webView.removeJavascriptInterface("NoirBlobBridge")
+            webView.removeJavascriptInterface("NoirVaultBridge")
             webView.setDownloadListener(null)
             webView.setFindListener(null)
             webView.webChromeClient = null

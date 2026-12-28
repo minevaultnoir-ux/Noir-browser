@@ -32,6 +32,12 @@ interface BookmarkDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(bookmark: BookmarkEntity)
 
+    @Query("UPDATE bookmarks SET folder = :folder WHERE url = :url")
+    suspend fun updateFolder(url: String, folder: String)
+
+    @Query("UPDATE bookmarks SET folder = '' WHERE folder = :folder")
+    suspend fun clearFolder(folder: String)
+
     @Query("DELETE FROM bookmarks WHERE url = :url")
     suspend fun deleteByUrl(url: String)
 }
@@ -112,6 +118,24 @@ interface SpaceDao {
 }
 
 @Dao
+interface TabGroupDao {
+    @Query("SELECT * FROM tab_groups ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<TabGroupEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(group: TabGroupEntity)
+
+    @Query("UPDATE tab_groups SET name = :newName WHERE id = :id")
+    suspend fun rename(id: String, newName: String)
+
+    @Query("DELETE FROM tab_groups WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM tab_groups WHERE spaceId = :spaceId")
+    suspend fun deleteBySpace(spaceId: String)
+}
+
+@Dao
 interface SavedTabDao {
     @Query("SELECT * FROM saved_tabs ORDER BY isPinned DESC, sortOrder ASC")
     suspend fun getAllOnce(): List<SavedTabEntity>
@@ -172,6 +196,24 @@ interface SiteSettingDao {
 
     @Query("DELETE FROM site_settings WHERE host = :host")
     suspend fun deleteByHost(host: String)
+}
+
+@Dao
+interface SavedPasswordDao {
+    @Query("SELECT * FROM saved_passwords ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<SavedPasswordEntity>>
+
+    @Query("SELECT * FROM saved_passwords WHERE host = :host ORDER BY updatedAt DESC")
+    suspend fun getByHost(host: String): List<SavedPasswordEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: SavedPasswordEntity)
+
+    @Query("DELETE FROM saved_passwords WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM saved_passwords")
+    suspend fun clearAll()
 }
 
 @Dao

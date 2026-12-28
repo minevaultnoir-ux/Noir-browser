@@ -8,6 +8,7 @@ import android.webkit.WebViewDatabase
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.browser.PageErrorInfo
+import com.example.browser.PasswordVault
 import com.example.browser.ProfileManager
 import com.example.browser.ResumableDownloader
 import com.example.data.AdBlocker
@@ -21,10 +22,12 @@ import com.example.data.DownloadEntity
 import com.example.data.HistoryEntity
 import com.example.data.OfflinePageEntity
 import com.example.data.ProjectSpaceEntity
+import com.example.data.SavedPasswordEntity
 import com.example.data.SavedTabEntity
 import com.example.data.SearchEngine
 import com.example.data.ShortcutEntity
 import com.example.data.SiteSettingEntity
+import com.example.data.TabGroupEntity
 import com.example.data.UrlUtils
 import com.example.data.UsageDailyEntity
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +72,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val spaces: StateFlow<List<ProjectSpaceEntity>> = repository.spaces
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val tabGroups: StateFlow<List<TabGroupEntity>> = repository.tabGroups
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val savedPasswords: StateFlow<List<SavedPasswordEntity>> = repository.savedPasswords
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val closedTabs: StateFlow<List<ClosedTabEntity>> = repository.closedTabs
@@ -132,6 +141,24 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private val _sitePermissionPrompt = MutableStateFlow<SitePermissionPrompt?>(null)
     val sitePermissionPrompt: StateFlow<SitePermissionPrompt?> = _sitePermissionPrompt.asStateFlow()
+
+    private val _locationPermissionPrompt = MutableStateFlow<LocationPermissionPrompt?>(null)
+    val locationPermissionPrompt: StateFlow<LocationPermissionPrompt?> = _locationPermissionPrompt.asStateFlow()
+
+    private val _pendingPasswordSave = MutableStateFlow<PendingPasswordSave?>(null)
+    val pendingPasswordSave: StateFlow<PendingPasswordSave?> = _pendingPasswordSave.asStateFlow()
+
+    private val _vaultUnlocked = MutableStateFlow(false)
+    val vaultUnlocked: StateFlow<Boolean> = _vaultUnlocked.asStateFlow()
+
+    private val _privateUnlocked = MutableStateFlow(false)
+    val privateUnlocked: StateFlow<Boolean> = _privateUnlocked.asStateFlow()
+
+    private val _hideDistractingMode = MutableStateFlow(false)
+    val hideDistractingMode: StateFlow<Boolean> = _hideDistractingMode.asStateFlow()
+
+    private val _isSpeakingTts = MutableStateFlow(false)
+    val isSpeakingTts: StateFlow<Boolean> = _isSpeakingTts.asStateFlow()
 
     private val _isLocked = MutableStateFlow(repository.prefs.value.appLockEnabled)
     val isLocked: StateFlow<Boolean> = _isLocked.asStateFlow()
@@ -213,8 +240,14 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
         val saved = repository.getSavedTabsOnce()
         if (saved.isNotEmpty()) {
+            val thresholdMs = BrowserPreferences.autoCloseThresholdMs(repository.prefs.value.autoCloseTabsMode)
+            val now = System.currentTimeMillis()
             val restoredTabs = saved
                 .filter { !it.isPrivate }
+                .filter { entity ->
+                    if (entity.isPinned || thresholdMs == null) true
+                    else (now - entity.lastUsedAt) <= thresholdMs
+                }
                 .sortedWith(compareByDescending<SavedTabEntity> { it.isPinned }.thenBy { it.sortOrder })
                 .map { entity ->
                     BrowserTab(
@@ -485,6 +518,25 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         openNewTab(url, forcePrivate = true)
     }
 
+    fun openBackgroundTab(url: String, title: String = ""): BrowserTab {
+        val safeUrl = if (UrlUtils.isSafeHttpUrl(url)) url else UrlUtils.normalizeUserInput(url, prefs.value.searchEngine)
+        val nextSort = (_tabs.value.maxOfOrNull { it.sortOrder } ?: -1) + 1
+        val tab = BrowserTab(
+            id = UUID.randomUUID().toString(),
+            url = safeUrl,
+            title = title.ifBlank { UrlUtils.displayDomain(safeUrl) },
+            spaceId = _activeSpaceId.value,
+            isPrivate = _privateMode.value,
+            sortOrder = nextSort,
+            isLoading = false,
+            progress = 0,
+            lastUsedAt = System.currentTimeMillis()
+        )
+        _tabs.update { it + tab }
+        scheduleSessionSave()
+        return tab
+    }
+
     fun selectTab(tabId: String) {
         val target = _tabs.value.firstOrNull { it.id == tabId } ?: return
         if (!target.isPrivate) _activeSpaceId.value = target.spaceId
@@ -499,6 +551,66 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun togglePinTab(tabId: String) {
         updateTab(tabId) { it.copy(isPinned = !it.isPinned) }
+        scheduleSessionSave()
+    }
+
+    /**
+     * Swipe pill left (delta = +1) or right (delta = -1) to switch tabs.
+     * Swiping left past the last tab opens a new tab.
+     */
+    fun switchAdjacentTab(delta: Int) {
+        val list = visibleSpaceTabs()
+        if (list.isEmpty()) {
+            if (delta > 0) openNewTab("https://www.google.com", "Google")
+            return
+        }
+        val currentIdx = list.indexOfFirst { it.id == _activeTabId.value }.coerceAtLeast(0)
+        val nextIdx = currentIdx + delta
+        when {
+            nextIdx in list.indices -> selectTab(list[nextIdx].id)
+            delta > 0 -> openNewTab("https://www.google.com", "Google")
+            else -> selectTab(list.first().id)
+        }
+    }
+
+    fun moveTabToGroup(tabId: String, groupName: String) {
+        updateTab(tabId) { it.copy(groupName = groupName.trim()) }
+        scheduleSessionSave()
+    }
+
+    fun createTabGroup(name: String) {
+        val clean = UrlUtils.stripControlChars(name).trim().take(28)
+        if (clean.isEmpty()) return
+        val entity = TabGroupEntity(
+            id = UUID.randomUUID().toString(),
+            spaceId = _activeSpaceId.value,
+            name = clean,
+            createdAt = System.currentTimeMillis()
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.upsertTabGroup(entity)
+        }
+    }
+
+    fun renameTabGroup(group: TabGroupEntity, newName: String) {
+        val clean = UrlUtils.stripControlChars(newName).trim().take(28)
+        if (clean.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.renameTabGroup(group.id, clean)
+        }
+        _tabs.update { list ->
+            list.map { if (it.groupName == group.name && it.spaceId == group.spaceId) it.copy(groupName = clean) else it }
+        }
+        scheduleSessionSave()
+    }
+
+    fun deleteTabGroup(group: TabGroupEntity) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.deleteTabGroup(group.id)
+        }
+        _tabs.update { list ->
+            list.map { if (it.groupName == group.name && it.spaceId == group.spaceId) it.copy(groupName = "") else it }
+        }
         scheduleSessionSave()
     }
 
@@ -861,6 +973,79 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun showLocationPermissionPrompt(prompt: LocationPermissionPrompt) {
+        _locationPermissionPrompt.value = prompt
+    }
+
+    fun resolveLocationPermission(allow: Boolean, remember: Boolean) {
+        val prompt = _locationPermissionPrompt.value ?: return
+        _locationPermissionPrompt.value = null
+        runCatching {
+            prompt.callback.invoke(prompt.origin, allow, remember && allow)
+        }
+        if (remember && prompt.host.isNotBlank()) {
+            viewModelScope.launch(Dispatchers.IO) {
+                val existing = repository.getSiteSetting(prompt.host) ?: SiteSettingEntity(prompt.host)
+                repository.upsertSiteSetting(existing.copy(locationAllowed = allow))
+            }
+        }
+    }
+
+    fun offerPasswordSave(host: String, username: String, password: String) {
+        val existing = savedPasswords.value.firstOrNull {
+            it.host.equals(host, ignoreCase = true) && it.username.equals(username, ignoreCase = true)
+        }
+        if (existing != null) {
+            val currentDec = PasswordVault.decrypt(existing.encryptedPassword, existing.iv)
+            if (currentDec == password) return
+        }
+        _pendingPasswordSave.value = PendingPasswordSave(host, username, password)
+    }
+
+    fun dismissPasswordSave() {
+        _pendingPasswordSave.value = null
+    }
+
+    fun confirmPasswordSave(savedMsg: String) {
+        val pending = _pendingPasswordSave.value ?: return
+        _pendingPasswordSave.value = null
+        viewModelScope.launch(Dispatchers.IO) {
+            val enc = PasswordVault.encrypt(pending.password) ?: return@launch
+            val id = "${pending.host.lowercase(Locale.US)}::${pending.username.lowercase(Locale.US)}"
+            repository.savePassword(
+                SavedPasswordEntity(
+                    id = id,
+                    host = pending.host,
+                    username = pending.username,
+                    encryptedPassword = enc.ciphertextBase64,
+                    iv = enc.ivBase64,
+                    updatedAt = System.currentTimeMillis()
+                )
+            )
+            showToast(savedMsg)
+        }
+    }
+
+    fun deletePassword(id: String) {
+        viewModelScope.launch(Dispatchers.IO) { repository.deletePassword(id) }
+    }
+
+    fun setVaultUnlocked(unlocked: Boolean) {
+        _vaultUnlocked.value = unlocked
+    }
+
+    fun setPrivateUnlocked(unlocked: Boolean) {
+        _privateUnlocked.value = unlocked
+    }
+
+    fun setHideDistractingMode(enabled: Boolean) {
+        _hideDistractingMode.value = enabled
+    }
+
+    fun setSpeakingTts(speaking: Boolean) {
+        _isSpeakingTts.value = speaking
+    }
+
     fun getSiteSettingSync(host: String?): SiteSettingEntity? {
         if (host.isNullOrBlank()) return null
         val clean = host.lowercase(Locale.US)
@@ -872,6 +1057,46 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun isAdBlockEnabledForHost(host: String?): Boolean =
         getSiteSettingSync(host)?.adBlockEnabled ?: prefs.value.adBlockEnabled
+
+    fun getSiteTextZoom(host: String?): Int =
+        getSiteSettingSync(host)?.textZoom ?: prefs.value.textZoom
+
+    fun getHiddenSelectorsForHost(host: String?): String =
+        getSiteSettingSync(host)?.hiddenSelectors.orEmpty()
+
+    fun saveHiddenSelector(host: String, selector: String) {
+        val cleanHost = host.lowercase(Locale.US)
+        val cleanSel = selector.trim()
+        if (cleanHost.isBlank() || cleanSel.isBlank()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = repository.getSiteSetting(cleanHost) ?: SiteSettingEntity(cleanHost)
+            val list = existing.hiddenSelectors.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.toMutableList()
+            if (cleanSel !in list) list.add(cleanSel)
+            repository.upsertSiteSetting(existing.copy(hiddenSelectors = list.takeLast(50).joinToString("\n")))
+        }
+    }
+
+    fun clearHiddenSelectors(host: String) {
+        val cleanHost = host.lowercase(Locale.US)
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = repository.getSiteSetting(cleanHost) ?: return@launch
+            repository.upsertSiteSetting(existing.copy(hiddenSelectors = ""))
+        }
+    }
+
+    fun setSiteTextZoom(host: String?, percent: Int) {
+        val clamped = percent.coerceIn(70, 160)
+        if (host.isNullOrBlank()) {
+            setTextZoom(clamped)
+            return
+        }
+        val clean = host.lowercase(Locale.US)
+        viewModelScope.launch(Dispatchers.IO) {
+            val existing = repository.getSiteSetting(clean) ?: SiteSettingEntity(clean)
+            repository.upsertSiteSetting(existing.copy(textZoom = clamped))
+        }
+        onApplySettingsAll?.invoke()
+    }
 
     fun toggleDesktopSiteForCurrentPage(host: String?) {
         if (host.isNullOrBlank()) {
@@ -904,10 +1129,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         activeTab()?.id?.let { id -> onReloadTab?.invoke(id) }
     }
 
-    fun updateSitePermission(host: String, cameraAllowed: Boolean?, micAllowed: Boolean?) {
+    fun updateSitePermission(
+        host: String,
+        cameraAllowed: Boolean?,
+        micAllowed: Boolean?,
+        locationAllowed: Boolean? = getSiteSettingSync(host)?.locationAllowed
+    ) {
         viewModelScope.launch(Dispatchers.IO) {
             val existing = repository.getSiteSetting(host) ?: SiteSettingEntity(host)
-            repository.upsertSiteSetting(existing.copy(cameraAllowed = cameraAllowed, micAllowed = micAllowed))
+            repository.upsertSiteSetting(
+                existing.copy(
+                    cameraAllowed = cameraAllowed,
+                    micAllowed = micAllowed,
+                    locationAllowed = locationAllowed
+                )
+            )
         }
     }
 
@@ -975,6 +1211,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch(Dispatchers.IO) {
             repository.saveBookmark(tab.url, tab.title)
             showToast(messageSaved)
+        }
+    }
+
+    fun saveBookmarkWithFolder(url: String, title: String, folder: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.saveBookmark(url, title, folder)
+        }
+    }
+
+    fun updateBookmarkFolder(url: String, folder: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.updateBookmarkFolder(url, folder)
         }
     }
 
@@ -1084,15 +1332,23 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         onApplySettingsAll?.invoke()
     }
 
-    fun setNightMode(enabled: Boolean) = repository.setNightMode(enabled)
-    fun setAdBlock(enabled: Boolean) = repository.setAdBlock(enabled)
-    fun setDataSaver(enabled: Boolean) {
-        repository.setDataSaver(enabled)
+    fun setAppearanceMode(mode: String) {
+        repository.setAppearanceMode(mode)
         onApplySettingsAll?.invoke()
     }
 
+    fun setNightMode(enabled: Boolean) {
+        repository.setNightMode(enabled)
+        onApplySettingsAll?.invoke()
+    }
+
+    fun toggleAppearanceMode(currentlyDark: Boolean) {
+        setAppearanceMode(if (currentlyDark) com.example.data.BrowserPreferences.APPEARANCE_LIGHT else com.example.data.BrowserPreferences.APPEARANCE_DARK)
+    }
+    fun setAdBlock(enabled: Boolean) = repository.setAdBlock(enabled)
     fun setAppLock(enabled: Boolean) = repository.setAppLock(enabled)
-    fun setSearchEngine(engine: SearchEngine) = repository.setSearchEngine(engine)
+    fun setPrivateLock(enabled: Boolean) = repository.setPrivateLock(enabled)
+    fun setAutoCloseTabsMode(mode: String) = repository.setAutoCloseTabsMode(mode)
 
     fun setTextZoom(percent: Int) {
         repository.setTextZoom(percent)

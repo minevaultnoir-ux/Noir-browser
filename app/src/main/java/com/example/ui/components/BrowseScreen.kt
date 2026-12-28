@@ -115,6 +115,13 @@ fun BrowseScreen(
     onSplitSwap: () -> Unit,
     onSplitExit: () -> Unit,
     onSplitSelectPane: (Boolean) -> Unit,
+    hideDistractingMode: Boolean = false,
+    hasHiddenElements: Boolean = false,
+    onDoneHideMode: () -> Unit = {},
+    onResetHiddenElements: () -> Unit = {},
+    onEdgeBack: () -> Unit = {},
+    onEdgeForward: () -> Unit = {},
+    onPullToReload: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val colors = PothTheme.colors
@@ -134,6 +141,45 @@ fun BrowseScreen(
                 onPrev = onFindPrev,
                 onClose = onCloseFind
             )
+        }
+
+        // Hide distracting items active banner
+        AnimatedVisibility(visible = hideDistractingMode) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(colors.accentSoft)
+                    .padding(horizontal = 12.dp, vertical = 8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.hide_items_banner),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.accent,
+                    modifier = Modifier.weight(1f)
+                )
+                if (hasHiddenElements) {
+                    NoirGlassCapsule(
+                        onClick = onResetHiddenElements,
+                        tier = NoirGlassTier.CARD,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.height(36.dp),
+                        testTag = "hide_items_reset_button"
+                    ) {
+                        Text(stringResource(R.string.hide_items_reset), color = colors.danger, fontSize = 12.sp)
+                    }
+                }
+                NoirGlassCapsule(
+                    onClick = onDoneHideMode,
+                    tier = NoirGlassTier.ACCENT,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(36.dp),
+                    testTag = "hide_items_done_button"
+                ) {
+                    Text(stringResource(R.string.hide_items_done), color = colors.accent, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                }
+            }
         }
 
         if (splitScreen != null) {
@@ -163,13 +209,60 @@ fun BrowseScreen(
                 )
             }
         } else if (tab != null) {
-            SingleWebPane(
-                tab = tab,
-                bottomInsetDp = bottomInsetDp,
-                provideWebView = provideWebView,
-                onRetry = onRetry,
-                modifier = Modifier.weight(1f)
-            )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                SingleWebPane(
+                    tab = tab,
+                    bottomInsetDp = bottomInsetDp,
+                    provideWebView = provideWebView,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxSize()
+                )
+                // Edge-swipe back strip (left)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .width(18.dp)
+                        .fillMaxHeight(0.75f)
+                        .pointerInput(tab.id) {
+                            var total = 0f
+                            detectDragGestures(
+                                onDragStart = { total = 0f },
+                                onDragEnd = { if (total > 70f) onEdgeBack() },
+                                onDrag = { _, drag -> total += drag.x }
+                            )
+                        }
+                )
+                // Edge-swipe forward strip (right)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .width(18.dp)
+                        .fillMaxHeight(0.75f)
+                        .pointerInput(tab.id) {
+                            var total = 0f
+                            detectDragGestures(
+                                onDragStart = { total = 0f },
+                                onDragEnd = { if (total < -70f) onEdgeForward() },
+                                onDrag = { _, drag -> total += drag.x }
+                            )
+                        }
+                )
+                // Top pull-to-reload strip when page is idle
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth(0.7f)
+                        .height(22.dp)
+                        .pointerInput(tab.id) {
+                            var pull = 0f
+                            detectDragGestures(
+                                onDragStart = { pull = 0f },
+                                onDragEnd = { if (pull > 80f) onPullToReload() },
+                                onDrag = { _, drag -> pull += drag.y }
+                            )
+                        }
+                )
+            }
         }
     }
 }

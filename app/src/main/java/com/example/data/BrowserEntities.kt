@@ -16,7 +16,8 @@ data class ShortcutEntity(
 data class BookmarkEntity(
     @PrimaryKey val url: String,
     val title: String,
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val folder: String = ""
 )
 
 @Entity(tableName = "history")
@@ -61,9 +62,17 @@ data class DownloadEntity(
 data class ProjectSpaceEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val colorHex: Long = 0xFF0B7A5B,
+    val colorHex: Long = 0xFF007AFF,
     val profileName: String = "",
     val note: String = "",
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+@Entity(tableName = "tab_groups")
+data class TabGroupEntity(
+    @PrimaryKey val id: String,
+    val spaceId: String = DownloadEntity.DEFAULT_SPACE_ID,
+    val name: String,
     val createdAt: Long = System.currentTimeMillis()
 )
 
@@ -107,7 +116,20 @@ data class SiteSettingEntity(
     val desktopSite: Boolean? = null,
     val adBlockEnabled: Boolean? = null,
     val cameraAllowed: Boolean? = null,
-    val micAllowed: Boolean? = null
+    val micAllowed: Boolean? = null,
+    val locationAllowed: Boolean? = null,
+    val textZoom: Int? = null,
+    val hiddenSelectors: String = ""
+)
+
+@Entity(tableName = "saved_passwords")
+data class SavedPasswordEntity(
+    @PrimaryKey val id: String,
+    val host: String,
+    val username: String,
+    val encryptedPassword: String,
+    val iv: String,
+    val updatedAt: Long = System.currentTimeMillis()
 )
 
 @Entity(tableName = "usage_daily")

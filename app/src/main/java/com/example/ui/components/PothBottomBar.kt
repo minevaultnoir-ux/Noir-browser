@@ -32,13 +32,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Menu
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -73,22 +68,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.state.BrowserScreen
+import com.example.ui.theme.LocalReducedEffects
 import com.example.ui.theme.PothTheme
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Single floating translucent Liquid Glass capsule bar:
- *   Home | Search (shows current site name) | Tab (badge count, long-press Private) | Menu
- * Supports smooth iOS-style finger-drag liquid glass highlight with stretch physics + haptics.
+ * Floating 64dp Safari-style translucent bar with 12dp margins and 4 items:
+ *   Home | Search | Tabs (with count) | Menu
+ * Liquid pill follows finger horizontally and snaps on release with light haptics.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PothBottomBar(
     currentScreen: BrowserScreen,
-    currentSiteLabel: String,
-    isSecureSite: Boolean,
+    currentSiteLabel: String = "",
+    isSecureSite: Boolean = false,
     openPagesCount: Int,
     isPrivate: Boolean,
     visible: Boolean,
@@ -102,6 +99,7 @@ fun PothBottomBar(
     modifier: Modifier = Modifier
 ) {
     val colors = PothTheme.colors
+    val reducedEffects = LocalReducedEffects.current
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -117,8 +115,14 @@ fun PothBottomBar(
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+        enter = slideInVertically(
+            initialOffsetY = { it },
+            animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
+        ) + fadeIn(),
+        exit = slideOutVertically(
+            targetOffsetY = { it },
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = Spring.StiffnessMediumLow)
+        ) + fadeOut(),
         modifier = modifier
     ) {
         Box(
@@ -128,53 +132,36 @@ fun PothBottomBar(
                 .navigationBarsPadding()
                 .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            val barShape = RoundedCornerShape(34.dp)
-            // Calibrated translucent tint so web content shows subtly underneath without killing legibility
+            val barShape = RoundedCornerShape(32.dp)
             val barBgBrush = remember(colors.isDark, isPrivate) {
                 when {
-                    isPrivate && colors.isDark -> Brush.verticalGradient(
-                        listOf(Color(0xD82F2540), Color(0xCE211A2D))
-                    )
-                    isPrivate -> Brush.verticalGradient(
-                        listOf(Color(0xE0F6F1FC), Color(0xD4ECE3FA))
-                    )
-                    colors.isDark -> Brush.verticalGradient(
-                        listOf(Color(0xD42A323B), Color(0xC81A2026))
-                    )
-                    else -> Brush.verticalGradient(
-                        listOf(Color(0xDCFFFFFF), Color(0xCCEAF1EE))
-                    )
+                    isPrivate && colors.isDark -> Brush.verticalGradient(listOf(Color(0xE82C2C30), Color(0xDC1C1C1E)))
+                    isPrivate -> Brush.verticalGradient(listOf(Color(0xE8E8E8EE), Color(0xDDDCDCE2)))
+                    colors.isDark -> Brush.verticalGradient(listOf(Color(0xDC262629), Color(0xCE1C1C1E)))
+                    else -> Brush.verticalGradient(listOf(Color(0xE2FFFFFF), Color(0xD4F2F2F7)))
                 }
             }
-            val barRim = remember(colors.isDark, isPrivate) {
-                when {
-                    isPrivate -> Brush.verticalGradient(
-                        listOf(colors.privateInk.copy(alpha = 0.42f), colors.privateInk.copy(alpha = 0.16f))
-                    )
-                    colors.isDark -> Brush.verticalGradient(
-                        listOf(Color.White.copy(alpha = 0.28f), colors.border.copy(alpha = 0.40f))
-                    )
-                    else -> Brush.verticalGradient(
-                        listOf(Color.White, colors.border.copy(alpha = 0.65f))
-                    )
-                }
-            }
+            val barPlain = if (isPrivate) colors.privateBg.copy(alpha = 0.92f) else colors.surface.copy(alpha = 0.92f)
+            val barRim = if (colors.isDark) Color.White.copy(alpha = 0.16f) else colors.border.copy(alpha = 0.65f)
 
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 560.dp)
-                    .height(66.dp)
-                    .shadow(
-                        elevation = 14.dp,
-                        shape = barShape,
-                        ambientColor = if (isPrivate) colors.privateInk.copy(alpha = 0.20f) else Color.Black.copy(alpha = if (colors.isDark) 0.50f else 0.16f),
-                        spotColor = colors.accent.copy(alpha = 0.16f)
+                    .height(64.dp)
+                    .then(
+                        if (reducedEffects) Modifier
+                        else Modifier.shadow(
+                            elevation = 12.dp,
+                            shape = barShape,
+                            ambientColor = Color.Black.copy(alpha = if (colors.isDark) 0.55f else 0.14f),
+                            spotColor = Color.Black.copy(alpha = 0.10f)
+                        )
                     )
                     .clip(barShape)
-                    .background(barBgBrush)
-                    .border(1.dp, barRim, barShape)
-                    .padding(5.dp)
+                    .then(if (reducedEffects) Modifier.background(barPlain) else Modifier.background(barBgBrush))
+                    .border(0.8.dp, barRim, barShape)
+                    .padding(4.dp)
             ) {
                 val innerWidthPx = with(density) { maxWidth.toPx() }
                 val slotWidthPx = innerWidthPx / 4f
@@ -184,7 +171,7 @@ fun PothBottomBar(
                 var isDragging by remember { mutableStateOf(false) }
                 var lastHapticSlot by remember { mutableIntStateOf(activeIndex) }
                 var dragAccum by remember { mutableFloatStateOf(activeIndex.toFloat()) }
-                val pendingDragState = remember { kotlinx.coroutines.flow.MutableStateFlow<Pair<Float, Float>?>(null) }
+                val pendingDragState = remember { MutableStateFlow<Pair<Float, Float>?>(null) }
                 val currentActiveIndex by rememberUpdatedState(activeIndex)
                 val currentOnHome by rememberUpdatedState(onHome)
                 val currentOnSearch by rememberUpdatedState(onSearch)
@@ -210,31 +197,17 @@ fun PothBottomBar(
                 }
 
                 val pillElevation by animateDpAsState(
-                    targetValue = if (isDragging) 10.dp else 4.dp,
+                    targetValue = if (isDragging && !reducedEffects) 8.dp else if (!reducedEffects) 2.dp else 0.dp,
                     label = "pill_elev"
                 )
-                val pillFill = remember(colors.isDark, isPrivate) {
-                    when {
-                        isPrivate -> Brush.verticalGradient(
-                            listOf(colors.privateInk.copy(alpha = 0.22f), colors.privateInk.copy(alpha = 0.12f))
-                        )
-                        colors.isDark -> Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.18f), colors.accent.copy(alpha = 0.16f))
-                        )
-                        else -> Brush.verticalGradient(
-                            listOf(Color.White.copy(alpha = 0.96f), colors.accentSoft.copy(alpha = 0.90f))
-                        )
-                    }
-                }
-                val pillRimColor = if (isPrivate) {
-                    colors.privateInk.copy(alpha = 0.40f)
-                } else if (colors.isDark) {
-                    Color.White.copy(alpha = 0.28f)
-                } else {
-                    Color.White
+                val pillFill = when {
+                    isPrivate && colors.isDark -> Color.White.copy(alpha = 0.16f)
+                    isPrivate -> Color.Black.copy(alpha = 0.08f)
+                    colors.isDark -> colors.accent.copy(alpha = 0.22f)
+                    else -> Color.White.copy(alpha = 0.94f)
                 }
 
-                // Liquid sliding glass capsule highlight (reads animated state inside layout/draw phases only)
+                // Liquid sliding pill indicator
                 Box(
                     modifier = Modifier
                         .offset { IntOffset((pillPos.value * slotWidthPx).roundToInt(), 0) }
@@ -242,21 +215,27 @@ fun PothBottomBar(
                         .fillMaxHeight()
                         .graphicsLayer {
                             val s = dragStretch.value
-                            scaleX = 1f + s * 0.16f
-                            scaleY = 1f - s * 0.05f
+                            scaleX = 1f + s * 0.12f
+                            scaleY = 1f - s * 0.04f
                         }
-                        .shadow(
-                            elevation = pillElevation,
-                            shape = RoundedCornerShape(28.dp),
-                            ambientColor = if (isPrivate) colors.privateInk.copy(alpha = 0.22f) else colors.accent.copy(alpha = 0.22f),
-                            spotColor = Color.Black.copy(alpha = 0.10f)
+                        .then(
+                            if (reducedEffects) Modifier
+                            else Modifier.shadow(
+                                elevation = pillElevation,
+                                shape = RoundedCornerShape(28.dp),
+                                ambientColor = colors.accent.copy(alpha = 0.16f),
+                                spotColor = Color.Black.copy(alpha = 0.08f)
+                            )
                         )
                         .clip(RoundedCornerShape(28.dp))
                         .background(pillFill)
-                        .border(0.9.dp, pillRimColor, RoundedCornerShape(28.dp))
+                        .border(
+                            0.7.dp,
+                            if (colors.isDark) Color.White.copy(alpha = 0.20f) else Color.White,
+                            RoundedCornerShape(28.dp)
+                        )
                 )
 
-                // Interactive slots with horizontal drag-to-slide liquid control
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -268,13 +247,13 @@ fun PothBottomBar(
                                     isDragging = true
                                     dragAccum = pillPos.value
                                     lastHapticSlot = pillPos.value.roundToInt().coerceIn(0, 3)
-                                    scope.launch { dragStretch.animateTo(0.8f, spring(stiffness = Spring.StiffnessMedium)) }
+                                    scope.launch { dragStretch.animateTo(0.75f, spring(stiffness = Spring.StiffnessMedium)) }
                                 },
                                 onHorizontalDrag = { _, dragAmount ->
                                     if (slotWidthPx <= 0f) return@detectHorizontalDragGestures
                                     val deltaSlot = dragAmount / slotWidthPx
                                     dragAccum = (dragAccum + deltaSlot).coerceIn(0f, 3f)
-                                    val velocityFactor = (abs(deltaSlot) * 5f).coerceIn(0.25f, 1.0f)
+                                    val velocityFactor = (abs(deltaSlot) * 4.5f).coerceIn(0.2f, 1.0f)
                                     pendingDragState.value = dragAccum to velocityFactor
                                     val hovered = dragAccum.roundToInt().coerceIn(0, 3)
                                     if (hovered != lastHapticSlot) {
@@ -286,7 +265,7 @@ fun PothBottomBar(
                                     isDragging = false
                                     pendingDragState.value = null
                                     scope.launch {
-                                        dragStretch.animateTo(0f, spring(dampingRatio = 0.5f))
+                                        dragStretch.animateTo(0f, spring(dampingRatio = 0.6f))
                                         pillPos.animateTo(currentActiveIndex.toFloat(), spring(dampingRatio = 0.72f))
                                     }
                                 },
@@ -295,10 +274,10 @@ fun PothBottomBar(
                                     pendingDragState.value = null
                                     val target = dragAccum.roundToInt().coerceIn(0, 3)
                                     scope.launch {
-                                        dragStretch.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium))
-                                        pillPos.animateTo(target.toFloat(), spring(dampingRatio = 0.68f))
+                                        dragStretch.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMediumLow))
+                                        pillPos.animateTo(target.toFloat(), spring(dampingRatio = 0.72f))
                                     }
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     when (target) {
                                         0 -> currentOnHome()
                                         1 -> currentOnSearch()
@@ -310,11 +289,10 @@ fun PothBottomBar(
                         }
                 ) {
                     val activeTint = if (isPrivate) colors.privateInk else colors.accent
-                    val idleTint = colors.textPrimary.copy(alpha = 0.74f)
+                    val idleTint = colors.textPrimary.copy(alpha = 0.70f)
 
-                    // 0: Home
                     LiquidBarSlot(
-                        icon = if (activeIndex == 0) Icons.Rounded.Home else Icons.Outlined.Home,
+                        icon = Icons.Outlined.Home,
                         label = stringResource(R.string.nav_home),
                         selected = activeIndex == 0,
                         activeTint = activeTint,
@@ -327,19 +305,9 @@ fun PothBottomBar(
                         modifier = Modifier.weight(1f)
                     )
 
-                    // 1: Search (shows current site name when browsing)
-                    val searchText = if (currentScreen == BrowserScreen.WEB && currentSiteLabel.isNotBlank()) {
-                        currentSiteLabel
-                    } else {
-                        stringResource(R.string.nav_search)
-                    }
                     LiquidBarSlot(
-                        icon = when {
-                            currentScreen == BrowserScreen.WEB && isSecureSite -> if (activeIndex == 1) Icons.Rounded.Lock else Icons.Outlined.Lock
-                            activeIndex == 1 -> Icons.Rounded.Search
-                            else -> Icons.Outlined.Search
-                        },
-                        label = searchText,
+                        icon = Icons.Outlined.Search,
+                        label = stringResource(R.string.nav_search),
                         selected = activeIndex == 1,
                         activeTint = activeTint,
                         idleTint = idleTint,
@@ -351,11 +319,9 @@ fun PothBottomBar(
                         modifier = Modifier.weight(1f)
                     )
 
-                    // 2: Tab (badge count + long-press opens Private tab)
                     LiquidTabSlot(
                         count = openPagesCount,
                         selected = activeIndex == 2,
-                        isPrivate = isPrivate,
                         activeTint = activeTint,
                         idleTint = idleTint,
                         label = stringResource(R.string.nav_tab),
@@ -370,9 +336,8 @@ fun PothBottomBar(
                         modifier = Modifier.weight(1f)
                     )
 
-                    // 3: Menu
                     LiquidBarSlot(
-                        icon = if (activeIndex == 3) Icons.Rounded.Menu else Icons.Outlined.Menu,
+                        icon = Icons.Outlined.Menu,
                         label = stringResource(R.string.nav_menu),
                         selected = activeIndex == 3,
                         activeTint = activeTint,
@@ -409,7 +374,7 @@ private fun LiquidBarSlot(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -422,13 +387,13 @@ private fun LiquidBarSlot(
             imageVector = icon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(22.dp)
+            modifier = Modifier.size(24.dp)
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = tint,
             maxLines = 1,
@@ -442,7 +407,6 @@ private fun LiquidBarSlot(
 private fun LiquidTabSlot(
     count: Int,
     selected: Boolean,
-    isPrivate: Boolean,
     activeTint: Color,
     idleTint: Color,
     label: String,
@@ -457,7 +421,7 @@ private fun LiquidTabSlot(
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxHeight()
-            .clip(RoundedCornerShape(26.dp))
+            .clip(RoundedCornerShape(28.dp))
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -470,29 +434,25 @@ private fun LiquidTabSlot(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(23.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .border(
-                    width = if (selected) 2.dp else 1.7.dp,
-                    color = tint,
-                    shape = RoundedCornerShape(7.dp)
-                )
+                .size(22.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .border(width = if (selected) 1.8.dp else 1.5.dp, color = tint, shape = RoundedCornerShape(6.dp))
         ) {
             Text(
                 text = if (count > 99) "99+" else count.toString(),
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
                 ),
-                color = if (isPrivate && selected) activeTint else tint,
+                color = tint,
                 maxLines = 1
             )
         }
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = tint,
             maxLines = 1,

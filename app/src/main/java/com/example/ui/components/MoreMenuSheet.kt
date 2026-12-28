@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,20 +15,30 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AddToHomeScreen
 import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.CameraAlt
 import androidx.compose.material.icons.outlined.DarkMode
-import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.DesktopWindows
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FindInPage
 import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.QrCode2
-import androidx.compose.material.icons.outlined.SaveAlt
+import androidx.compose.material.icons.outlined.RecordVoiceOver
+import androidx.compose.material.icons.outlined.RemoveRedEye
+import androidx.compose.material.icons.outlined.Screenshot
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Splitscreen
+import androidx.compose.material.icons.outlined.StopCircle
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -54,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.theme.NoirGlassGroupCard
+import com.example.ui.theme.NoirGlassSectionLabel
 import com.example.ui.theme.NoirGlassSheetContainer
 import com.example.ui.theme.NoirGlassTier
 import com.example.ui.theme.PothTheme
@@ -68,7 +78,8 @@ private data class GridMenuAction(
 )
 
 /**
- * Rounded glass More menu bottom sheet with a clean 4-column icon grid and inline Text Zoom slider.
+ * Safari-style 28dp rounded Menu sheet containing every requested page tool,
+ * library destination, privacy report, and settings.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -76,42 +87,83 @@ fun MoreMenuSheet(
     desktopSiteForPage: Boolean,
     adBlockForPage: Boolean,
     privateMode: Boolean,
-    nightMode: Boolean,
+    isDarkMode: Boolean,
+    hideDistractingMode: Boolean,
+    isSpeakingTts: Boolean,
     textZoomPercent: Int,
     onDismiss: () -> Unit,
     onToggleDesktopSite: () -> Unit,
-    onToggleAdBlockSite: () -> Unit,
     onFindInPage: () -> Unit,
     onTextZoomChange: (Int) -> Unit,
-    onSaveOffline: () -> Unit,
-    onOpenOfflinePages: () -> Unit,
+    onReaderMode: () -> Unit,
+    onTranslateBangla: () -> Unit,
+    onTranslateEnglish: () -> Unit,
+    onListenToPage: () -> Unit,
+    onScreenshotVisible: () -> Unit,
+    onScreenshotFull: () -> Unit,
+    onSavePdf: () -> Unit,
     onQrShare: () -> Unit,
+    onToggleHideDistracting: () -> Unit,
     onSplitScreen: () -> Unit,
+    onAddToHomeScreen: () -> Unit,
     onSaveBookmark: () -> Unit,
-    onOpenDownloads: () -> Unit,
+    onOpenBookmarks: () -> Unit,
     onOpenHistory: () -> Unit,
+    onOpenOfflinePages: () -> Unit,
+    onSaveOffline: () -> Unit,
+    onOpenPasswords: () -> Unit,
+    onToggleAdBlockSite: () -> Unit,
+    onOpenPrivacyReport: () -> Unit,
+    onOpenDownloads: () -> Unit,
+    onOpenSpaces: () -> Unit,
     onTogglePrivate: () -> Unit,
-    onToggleNight: () -> Unit,
-    onOpenUsageStats: () -> Unit,
+    onToggleTheme: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val colors = PothTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    val actions = listOf(
+    val pageTools = listOf(
         GridMenuAction(Icons.Outlined.DesktopWindows, stringResource(R.string.more_desktop_site_title), desktopSiteForPage, "menu_desktop", onToggleDesktopSite),
-        GridMenuAction(Icons.Outlined.Shield, stringResource(R.string.more_adblock_site_title), adBlockForPage, "menu_adblock_site", onToggleAdBlockSite),
         GridMenuAction(Icons.Outlined.FindInPage, stringResource(R.string.more_find_title), false, "menu_find", onFindInPage),
-        GridMenuAction(Icons.Outlined.Splitscreen, stringResource(R.string.split_screen_title), false, "menu_split", onSplitScreen),
-        GridMenuAction(Icons.Outlined.SaveAlt, stringResource(R.string.more_save_offline_title), false, "menu_save_offline", onSaveOffline),
-        GridMenuAction(Icons.Outlined.OfflinePin, stringResource(R.string.more_offline_pages_title), false, "menu_offline_pages", onOpenOfflinePages),
+        GridMenuAction(Icons.Outlined.MenuBook, stringResource(R.string.more_reader_title), false, "menu_reader", onReaderMode),
+        GridMenuAction(
+            if (isSpeakingTts) Icons.Outlined.StopCircle else Icons.Outlined.RecordVoiceOver,
+            stringResource(if (isSpeakingTts) R.string.more_listen_stop else R.string.more_listen_title),
+            isSpeakingTts,
+            "menu_listen",
+            onListenToPage
+        ),
+        GridMenuAction(Icons.Outlined.Translate, stringResource(R.string.more_translate_bn), false, "menu_translate_bn", onTranslateBangla),
+        GridMenuAction(Icons.Outlined.Translate, stringResource(R.string.more_translate_en), false, "menu_translate_en", onTranslateEnglish),
+        GridMenuAction(Icons.Outlined.Screenshot, stringResource(R.string.more_screenshot_visible), false, "menu_shot_visible", onScreenshotVisible),
+        GridMenuAction(Icons.Outlined.CameraAlt, stringResource(R.string.more_screenshot_full), false, "menu_shot_full", onScreenshotFull),
+        GridMenuAction(Icons.Outlined.PictureAsPdf, stringResource(R.string.more_save_pdf), false, "menu_pdf", onSavePdf),
         GridMenuAction(Icons.Outlined.QrCode2, stringResource(R.string.more_qr_title), false, "menu_qr", onQrShare),
-        GridMenuAction(Icons.Outlined.BookmarkBorder, stringResource(R.string.more_save_title), false, "menu_save_bm", onSaveBookmark),
-        GridMenuAction(Icons.Outlined.Download, stringResource(R.string.more_downloads_title), false, "menu_downloads", onOpenDownloads),
+        GridMenuAction(Icons.Outlined.RemoveRedEye, stringResource(R.string.more_hide_items), hideDistractingMode, "menu_hide_items", onToggleHideDistracting),
+        GridMenuAction(Icons.Outlined.Splitscreen, stringResource(R.string.split_screen_title), false, "menu_split", onSplitScreen),
+        GridMenuAction(Icons.Outlined.AddToHomeScreen, stringResource(R.string.more_add_home_screen), false, "menu_add_home", onAddToHomeScreen),
+        GridMenuAction(Icons.Outlined.Shield, stringResource(R.string.more_adblock_site_title), adBlockForPage, "menu_adblock_site", onToggleAdBlockSite),
+        GridMenuAction(Icons.Outlined.OfflinePin, stringResource(R.string.more_save_offline_title), false, "menu_save_offline", onSaveOffline),
+        GridMenuAction(Icons.Outlined.BookmarkBorder, stringResource(R.string.more_save_title), false, "menu_save_bm", onSaveBookmark)
+    )
+
+    val libraryActions = listOf(
+        GridMenuAction(Icons.Outlined.BookmarkBorder, stringResource(R.string.saved_title), false, "menu_bookmarks", onOpenBookmarks),
         GridMenuAction(Icons.Outlined.History, stringResource(R.string.more_history_title), false, "menu_history", onOpenHistory),
+        GridMenuAction(Icons.Outlined.OfflinePin, stringResource(R.string.more_offline_pages_title), false, "menu_offline_pages", onOpenOfflinePages),
+        GridMenuAction(Icons.Outlined.Key, stringResource(R.string.passwords_title), false, "menu_passwords", onOpenPasswords),
+        GridMenuAction(Icons.Outlined.Download, stringResource(R.string.more_downloads_title), false, "menu_downloads", onOpenDownloads),
+        GridMenuAction(Icons.Outlined.Groups, stringResource(R.string.spaces_title), false, "menu_spaces", onOpenSpaces),
+        GridMenuAction(Icons.Outlined.Shield, stringResource(R.string.privacy_report_title), false, "menu_privacy_report", onOpenPrivacyReport),
         GridMenuAction(Icons.Outlined.VisibilityOff, stringResource(R.string.more_private_title), privateMode, "menu_private", onTogglePrivate),
-        GridMenuAction(Icons.Outlined.DarkMode, stringResource(R.string.more_night_title), nightMode, "menu_night", onToggleNight),
-        GridMenuAction(Icons.Outlined.DataUsage, stringResource(R.string.more_usage_title), false, "menu_usage", onOpenUsageStats),
+        GridMenuAction(
+            if (isDarkMode) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+            stringResource(if (isDarkMode) R.string.menu_light_mode else R.string.menu_dark_mode),
+            isDarkMode,
+            "menu_theme_toggle",
+            onToggleTheme
+        ),
         GridMenuAction(Icons.Outlined.Settings, stringResource(R.string.more_settings_title), false, "menu_settings", onOpenSettings)
     )
 
@@ -128,38 +180,18 @@ fun MoreMenuSheet(
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = stringResource(R.string.more_title),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    text = stringResource(R.string.nav_menu),
+                    style = MaterialTheme.typography.titleLarge,
                     color = colors.textPrimary,
-                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                 )
 
-                Spacer(Modifier.height(8.dp))
+                NoirGlassSectionLabel(stringResource(R.string.menu_section_page_tools))
+                MenuGrid(pageTools)
 
-                // 4-column icon grid
-                val rows = (actions.size + 3) / 4
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    for (r in 0 until rows) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            for (c in 0 until 4) {
-                                val idx = r * 4 + c
-                                if (idx < actions.size) {
-                                    val act = actions[idx]
-                                    MenuGridTile(action = act, modifier = Modifier.weight(1f))
-                                } else {
-                                    Spacer(Modifier.weight(1f))
-                                }
-                            }
-                        }
-                    }
-                }
+                Spacer(Modifier.height(10.dp))
 
-                Spacer(Modifier.height(14.dp))
-
-                // Inline text zoom slider
+                // Text zoom per site
                 NoirGlassGroupCard {
                     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -190,6 +222,31 @@ fun MoreMenuSheet(
                         )
                     }
                 }
+
+                NoirGlassSectionLabel(stringResource(R.string.more_section_library))
+                MenuGrid(libraryActions)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MenuGrid(actions: List<GridMenuAction>) {
+    val rows = (actions.size + 3) / 4
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for (r in 0 until rows) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                for (c in 0 until 4) {
+                    val idx = r * 4 + c
+                    if (idx < actions.size) {
+                        MenuGridTile(action = actions[idx], modifier = Modifier.weight(1f))
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                }
             }
         }
     }
@@ -205,9 +262,9 @@ private fun MenuGridTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable { action.onClick() }
-            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .padding(vertical = 6.dp, horizontal = 2.dp)
             .testTag(action.testTag)
     ) {
         Box(
@@ -216,8 +273,8 @@ private fun MenuGridTile(
                 .size(48.dp)
                 .noirGlassSurface(
                     tier = if (action.active) NoirGlassTier.ACCENT else NoirGlassTier.CARD,
-                    shape = RoundedCornerShape(16.dp),
-                    elevationOverride = 2.dp
+                    shape = RoundedCornerShape(14.dp),
+                    elevationOverride = 1.dp
                 )
         ) {
             Icon(
@@ -227,12 +284,12 @@ private fun MenuGridTile(
                 modifier = Modifier.size(22.dp)
             )
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(5.dp))
         Text(
             text = action.label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 11.5.sp,
-                fontWeight = if (action.active) FontWeight.Bold else FontWeight.Medium
+                fontSize = 11.sp,
+                fontWeight = if (action.active) FontWeight.SemiBold else FontWeight.Medium
             ),
             color = if (action.active) colors.accent else colors.textPrimary,
             maxLines = 2,

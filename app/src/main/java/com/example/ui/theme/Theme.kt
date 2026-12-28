@@ -1,5 +1,8 @@
 package com.example.ui.theme
 
+import android.app.ActivityManager
+import android.content.Context
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -8,8 +11,10 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 
 @Immutable
@@ -62,23 +67,39 @@ private val DarkPalette = PothColors(
 )
 
 val LocalPothColors = staticCompositionLocalOf { LightPalette }
+val LocalReducedEffects = staticCompositionLocalOf { false }
 
+// Cards 16dp, Sheets 28dp, Pills fully round
 private val PothShapes = Shapes(
     small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp)
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(28.dp)
 )
 
 @Composable
 fun MyApplicationTheme(
-    nightMode: Boolean = false,
+    appearanceMode: String = "light",
+    nightMode: Boolean? = null,
     content: @Composable () -> Unit
 ) {
-    val colors = if (nightMode) DarkPalette else LightPalette
-    val colorScheme = if (nightMode) {
+    val systemDark = isSystemInDarkTheme()
+    val useDark = when {
+        nightMode != null -> nightMode
+        appearanceMode == "dark" -> true
+        appearanceMode == "light" -> false
+        else -> systemDark
+    }
+    val context = LocalContext.current
+    val lowRam = remember(context) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        am?.isLowRamDevice == true
+    }
+
+    val colors = if (useDark) DarkPalette else LightPalette
+    val colorScheme = if (useDark) {
         darkColorScheme(
             primary = colors.accent,
-            onPrimary = colors.bg,
+            onPrimary = Color.White,
             primaryContainer = colors.accentSoft,
             onPrimaryContainer = colors.textPrimary,
             background = colors.bg,
@@ -107,7 +128,10 @@ fun MyApplicationTheme(
         )
     }
 
-    CompositionLocalProvider(LocalPothColors provides colors) {
+    CompositionLocalProvider(
+        LocalPothColors provides colors,
+        LocalReducedEffects provides lowRam
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = PothTypography,

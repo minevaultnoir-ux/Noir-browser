@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.app.Activity
 import android.app.PictureInPictureParams
+import android.app.role.RoleManager
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.ComponentCallbacks2
@@ -20,10 +21,15 @@ import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.util.Log
 import android.util.Rational
 import android.view.View
 import android.view.WindowManager
+import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.SafeBrowsingResponse
 import android.webkit.URLUtil
@@ -42,6 +48,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -70,16 +77,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import androidx.core.content.pm.ShortcutInfoCompat
+import androidx.core.content.pm.ShortcutManagerCompat
+import androidx.core.graphics.drawable.IconCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -90,34 +102,45 @@ import com.example.browser.AppLockHelper
 import com.example.browser.MediaPlaybackService
 import com.example.browser.PageErrorInfo
 import com.example.browser.PageErrorKind
+import com.example.browser.PageTools
 import com.example.browser.ProfileManager
 import com.example.browser.ResumableDownloader
 import com.example.browser.SafeWebViewFactory
 import com.example.browser.WebViewCallbacks
 import com.example.browser.WebViewPool
 import com.example.data.AdBlocker
+import com.example.data.BrowserPreferences
 import com.example.data.DownloadEntity
 import com.example.data.NetworkUtils
 import com.example.data.UrlUtils
+import com.example.ui.components.AddressPill
 import com.example.ui.components.AppLockScreen
+import com.example.ui.components.BookmarksFolderSheet
 import com.example.ui.components.BrowseScreen
 import com.example.ui.components.ClosedTabsSheet
 import com.example.ui.components.ConfirmClearDataDialog
+import com.example.ui.components.ConfirmCloseAllTabsDialog
+import com.example.ui.components.ConfirmDeleteGroupDialog
 import com.example.ui.components.ConfirmDeleteSpaceDialog
 import com.example.ui.components.ConfirmExitDialog
 import com.example.ui.components.DownloadsScreen
 import com.example.ui.components.ExternalAppDialog
 import com.example.ui.components.FullscreenVideoOverlay
-import com.example.ui.components.HistorySheet
+import com.example.ui.components.HistoryByDateSheet
 import com.example.ui.components.HomeScreen
+import com.example.ui.components.LinkActionsSheet
+import com.example.ui.components.LocationPermissionDialog
 import com.example.ui.components.MoreMenuSheet
+import com.example.ui.components.MoveTabToGroupSheet
 import com.example.ui.components.OfflinePagesSheet
 import com.example.ui.components.OpenPagesScreen
+import com.example.ui.components.PasswordSaveDialog
+import com.example.ui.components.PasswordsVaultSheet
 import com.example.ui.components.PothBottomBar
 import com.example.ui.components.QrShareDialog
+import com.example.ui.components.ReaderModeSheet
 import com.example.ui.components.RenameDownloadDialog
 import com.example.ui.components.SafeBrowsingWarningDialog
-import com.example.ui.components.SavedPagesSheet
 import com.example.ui.components.SearchOverlay
 import com.example.ui.components.SettingsSheet
 import com.example.ui.components.ShortcutEditorDialog
@@ -125,10 +148,12 @@ import com.example.ui.components.SitePermissionDialog
 import com.example.ui.components.SitePermissionsSheet
 import com.example.ui.components.SpaceEditorDialog
 import com.example.ui.components.SpacesSheet
+import com.example.ui.components.TabGroupsSheet
 import com.example.ui.components.UsageStatsSheet
 import com.example.ui.state.BrowserScreen
 import com.example.ui.state.BrowserSheet
 import com.example.ui.state.BrowserViewModel
+import com.example.ui.state.LocationPermissionPrompt
 import com.example.ui.state.SafeBrowsingPrompt
 import com.example.ui.state.SitePermissionPrompt
 import com.example.ui.theme.LightAccent
@@ -140,6 +165,7 @@ import com.example.ui.theme.PothTheme
 import com.example.ui.theme.noirGlassSurface
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
@@ -170,7 +196,42 @@ class MainActivity : ComponentActivity() {
     private var isBackgroundMediaActive = false
     private var hostIsPaused = false
     private var pendingSitePermissionRemember = false
+    private var pendingLocationPermissionRemember = false
     private var notificationPermissionRequestedThisSession = false
+    private var textToSpeech: TextToSpeech? = null
+    private var ttsReady = false
+    private var pendingBiometricAction: (() -> Unit)? = null
+    private var lastCapturedTabId: String? = null
+
+    private val locationRuntimePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val granted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            results[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        viewModelOrNull?.resolveLocationPermission(granted, pendingLocationPermissionRemember)
+        pendingLocationPermissionRemember = false
+    }
+
+    private val voiceSearchLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@registerForActivityResult
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.trim()
+        if (!spoken.isNullOrBlank()) {
+            val vm = viewModelOrNull ?: return@registerForActivityResult
+            val openNew = vm.screen.value != BrowserScreen.WEB
+            val target = vm.searchOrOpen(spoken, openNewTab = openNew)
+            if (target != null && !openNew) {
+                webViewPool.peek(target.id)?.loadUrl(target.url)
+            }
+        }
+    }
+
+    private val defaultBrowserLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { /* User finishes system role prompt */ }
 
     private val siteRuntimePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -287,8 +348,11 @@ class MainActivity : ComponentActivity() {
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
         isAuthenticating = false
+        val action = pendingBiometricAction
+        pendingBiometricAction = null
         if (result.resultCode == Activity.RESULT_OK) {
-            viewModelOrNull?.unlock()
+            if (action != null) action.invoke()
+            else viewModelOrNull?.unlock()
         }
     }
 
@@ -478,12 +542,51 @@ class MainActivity : ComponentActivity() {
         override fun isDesktopSiteForHost(host: String?): Boolean =
             viewModelOrNull?.isDesktopSiteForHost(host) ?: false
 
-        override fun isDataSaver(): Boolean = viewModelOrNull?.prefs?.value?.dataSaverEnabled ?: false
-        override fun isNightMode(): Boolean = viewModelOrNull?.prefs?.value?.nightMode ?: false
+        override fun isDataSaver(): Boolean = false
+        override fun isNightMode(): Boolean = isEffectiveDarkNow()
         override fun textZoomPercent(): Int = viewModelOrNull?.prefs?.value?.textZoom ?: 100
+        override fun getSiteTextZoom(host: String?): Int =
+            viewModelOrNull?.getSiteTextZoom(host) ?: textZoomPercent()
         override fun getSitePermission(host: String, isCamera: Boolean): Boolean? {
             val s = viewModelOrNull?.getSiteSettingSync(host) ?: return null
             return if (isCamera) s.cameraAllowed else s.micAllowed
+        }
+
+        override fun getSiteLocationPermission(host: String): Boolean? {
+            val s = viewModelOrNull?.getSiteSettingSync(host) ?: return null
+            return s.locationAllowed
+        }
+
+        override fun onLocationPrompt(
+            tabId: String,
+            origin: String,
+            originHost: String,
+            callback: GeolocationPermissions.Callback
+        ) {
+            runOnUiThread {
+                viewModelOrNull?.showLocationPermissionPrompt(
+                    LocationPermissionPrompt(tabId, origin, originHost, callback)
+                )
+            }
+        }
+
+        override fun getHiddenSelectorsForHost(host: String?): String =
+            viewModelOrNull?.getHiddenSelectorsForHost(host).orEmpty()
+
+        override fun onElementHidden(tabId: String, host: String, selector: String) {
+            runOnUiThread { viewModelOrNull?.saveHiddenSelector(host, selector) }
+        }
+
+        override fun onPasswordSubmitted(tabId: String, host: String, username: String, password: String) {
+            runOnUiThread { viewModelOrNull?.offerPasswordSave(host, username, password) }
+        }
+
+        override fun onLinkLongPressed(tabId: String, url: String) {
+            runOnUiThread {
+                if (UrlUtils.isSafeHttpUrl(url)) {
+                    viewModelOrNull?.openSheet(BrowserSheet.LinkActions(url))
+                }
+            }
         }
 
         override fun getInitialScrollY(tabId: String): Int =
@@ -536,14 +639,15 @@ class MainActivity : ComponentActivity() {
                         webViewPool.peek(tabId)?.reload()
                     },
                     applySettingsAll = {
-                        val p = created.prefs.value
+                        val darkBg = isEffectiveDarkNow()
                         webViewPool.applyToAllLive { wv ->
+                            wv.setBackgroundColor(if (darkBg) AndroidColor.BLACK else AndroidColor.WHITE)
                             val host = UrlUtils.extractHost(wv.url)
                             SafeWebViewFactory.applySettings(
                                 wv,
                                 created.isDesktopSiteForHost(host),
-                                p.dataSaverEnabled,
-                                p.textZoom
+                                false,
+                                created.getSiteTextZoom(host)
                             )
                         }
                     }
@@ -592,6 +696,8 @@ class MainActivity : ComponentActivity() {
         val prefs by viewModel.prefs.collectAsStateWithLifecycle()
         val screen by viewModel.screen.collectAsStateWithLifecycle()
         val tabs by viewModel.tabs.collectAsStateWithLifecycle()
+        val tabGroups by viewModel.tabGroups.collectAsStateWithLifecycle()
+        val savedPasswords by viewModel.savedPasswords.collectAsStateWithLifecycle()
         val activeTabId by viewModel.activeTabId.collectAsStateWithLifecycle()
         val activeSpaceId by viewModel.activeSpaceId.collectAsStateWithLifecycle()
         val spaces by viewModel.spaces.collectAsStateWithLifecycle()
@@ -615,6 +721,11 @@ class MainActivity : ComponentActivity() {
         val externalPrompt by viewModel.externalAppPrompt.collectAsStateWithLifecycle()
         val safeBrowsingPrompt by viewModel.safeBrowsingPrompt.collectAsStateWithLifecycle()
         val sitePermissionPrompt by viewModel.sitePermissionPrompt.collectAsStateWithLifecycle()
+        val locationPermissionPrompt by viewModel.locationPermissionPrompt.collectAsStateWithLifecycle()
+        val pendingPasswordSave by viewModel.pendingPasswordSave.collectAsStateWithLifecycle()
+        val vaultUnlocked by viewModel.vaultUnlocked.collectAsStateWithLifecycle()
+        val hideDistractingMode by viewModel.hideDistractingMode.collectAsStateWithLifecycle()
+        val isSpeakingTts by viewModel.isSpeakingTts.collectAsStateWithLifecycle()
         val isLocked by viewModel.isLocked.collectAsStateWithLifecycle()
         val isAdBlockUpdating by viewModel.isAdBlockUpdating.collectAsStateWithLifecycle()
 
@@ -633,6 +744,7 @@ class MainActivity : ComponentActivity() {
 
         val baseContext = LocalContext.current
         val baseConfig = LocalConfiguration.current
+        val clipboard = LocalClipboardManager.current
         val (localizedConfig, localizedCtx) = remember(prefs.language, baseConfig, baseContext) {
             val locale = Locale(prefs.language)
             val cfg = Configuration(baseConfig).apply { setLocale(locale) }
@@ -641,8 +753,15 @@ class MainActivity : ComponentActivity() {
             cfg to LocalizedContextWrapper(baseContext, res)
         }
 
-        // Keep WebViewPool active tabs synced (supports 2 simultaneous tabs in Split Screen!)
+        // Capture preview thumbnail when leaving WEB or switching tabs
         LaunchedEffect(activeTabId, screen, splitScreen) {
+            val prev = lastCapturedTabId
+            if (prev != null && (screen != BrowserScreen.WEB || prev != activeTabId)) {
+                webViewPool.captureThumbnail(prev)
+            }
+            if (screen == BrowserScreen.WEB && activeTabId != null) {
+                lastCapturedTabId = activeTabId
+            }
             val activeIds = when {
                 screen != BrowserScreen.WEB -> emptySet()
                 splitScreen != null -> setOf(splitScreen!!.topTabId, splitScreen!!.bottomTabId)
@@ -656,14 +775,21 @@ class MainActivity : ComponentActivity() {
             if (isLocked && !isAuthenticating) triggerAppLockPrompt()
         }
 
+        val systemDark = isSystemInDarkTheme()
+        val effectiveDark = when (prefs.appearanceMode) {
+            BrowserPreferences.APPEARANCE_DARK -> true
+            BrowserPreferences.APPEARANCE_LIGHT -> false
+            else -> systemDark
+        }
+
         val view = LocalView.current
         SideEffect {
             runCatching {
-                val bgColor = if (prefs.nightMode) AndroidColor.parseColor("#14171A") else AndroidColor.WHITE
+                val bgColor = if (effectiveDark) AndroidColor.BLACK else AndroidColor.parseColor("#F2F2F7")
                 window.setBackgroundDrawable(ColorDrawable(bgColor))
                 val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !prefs.nightMode
-                controller.isAppearanceLightNavigationBars = !prefs.nightMode
+                controller.isAppearanceLightStatusBars = !effectiveDark
+                controller.isAppearanceLightNavigationBars = !effectiveDark
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     window.isNavigationBarContrastEnforced = false
                 }
@@ -671,14 +797,20 @@ class MainActivity : ComponentActivity() {
         }
 
         // Exact back order requested:
-        // keyboard/search -> find/popup/sheet -> fullscreen -> prev page -> Home -> confirm exit
+        // keyboard/search -> hide mode / find / sheet -> fullscreen -> prev page -> Home -> confirm exit
         BackHandler(enabled = true) {
             when {
                 fullscreenView != null -> exitFullscreen()
                 safeBrowsingPrompt != null -> viewModel.resolveSafeBrowsing(proceed = false)
                 sitePermissionPrompt != null -> viewModel.resolveSitePermission(allow = false, remember = false)
+                locationPermissionPrompt != null -> viewModel.resolveLocationPermission(allow = false, remember = false)
+                pendingPasswordSave != null -> viewModel.dismissPasswordSave()
                 externalPrompt != null -> viewModel.dismissExternalAppPrompt()
                 searchOverlayOpen -> viewModel.closeSearchOverlay()
+                hideDistractingMode -> {
+                    activeTab?.let { webViewPool.peek(it.id)?.let { wv -> PageTools.setDistractionHiderMode(wv, false) } }
+                    viewModel.setHideDistractingMode(false)
+                }
                 findInPage.visible -> {
                     activeTab?.let { webViewPool.peek(it.id)?.clearMatches() }
                     viewModel.closeFindInPage()
@@ -699,30 +831,40 @@ class MainActivity : ComponentActivity() {
             LocalContext provides localizedCtx,
             LocalConfiguration provides localizedConfig
         ) {
-            MyApplicationTheme(nightMode = prefs.nightMode) {
+            MyApplicationTheme(appearanceMode = prefs.appearanceMode) {
                 val colors = PothTheme.colors
                 val showLiquidBar = !isInPipMode && !searchOverlayOpen && when (screen) {
                     BrowserScreen.WEB -> barsVisible || activeTab?.isLoading == true || activeTab?.error != null || activeTab?.crashed == true
                     BrowserScreen.DOWNLOADS -> false
                     else -> true
                 }
+                val showAddressPill = showLiquidBar && screen == BrowserScreen.WEB && activeTab != null && !hideDistractingMode
+                val webBottomClearance = when {
+                    showAddressPill -> 144
+                    showLiquidBar -> 86
+                    else -> 0
+                }
+                val activeHost = UrlUtils.extractHost(activeTab?.url)
+                val hasHiddenOnHost = viewModel.getHiddenSelectorsForHost(activeHost).isNotBlank()
 
                 Box(modifier = Modifier.fillMaxSize().background(colors.bg)) {
                     when (screen) {
                         BrowserScreen.HOME -> {
                             HomeScreen(
                                 shortcuts = shortcuts,
-                                bookmarks = bookmarks,
+                                closedTabs = closedTabs.take(5),
                                 currentSpace = currentSpace,
                                 wallpaperPath = prefs.wallpaperPath,
                                 languageCode = prefs.language,
+                                isDarkMode = effectiveDark,
                                 isPrivate = privateMode,
+                                onToggleTheme = { viewModel.toggleAppearanceMode(effectiveDark) },
                                 onToggleLanguage = { viewModel.toggleLanguage() },
                                 onOpenSpaces = { viewModel.openSheet(BrowserSheet.Spaces) },
                                 onShortcutClick = { sc -> viewModel.openNewTab(sc.url, sc.title) },
                                 onShortcutLongPress = { sc -> viewModel.openSheet(BrowserSheet.ShortcutEditor(sc)) },
                                 onAddShortcutClick = { viewModel.openSheet(BrowserSheet.ShortcutEditor(null)) },
-                                onBookmarkClick = { bm -> viewModel.openNewTab(bm.url, bm.title) }
+                                onReopenClosedTab = { closed -> viewModel.reopenClosedTab(closed) }
                             )
                         }
 
@@ -732,7 +874,7 @@ class MainActivity : ComponentActivity() {
                                 splitScreen = splitScreen,
                                 allTabs = tabs,
                                 findInPage = findInPage,
-                                bottomInsetDp = if (showLiquidBar) 82 else 0,
+                                bottomInsetDp = webBottomClearance,
                                 provideWebView = { t ->
                                     webViewPool.getOrCreate(t.id, t.url, t.spaceId, t.isPrivate, t.statePath)
                                 },
@@ -757,25 +899,50 @@ class MainActivity : ComponentActivity() {
                                 onSplitRatioChange = { viewModel.setSplitRatio(it) },
                                 onSplitSwap = { viewModel.swapSplitTabs() },
                                 onSplitExit = { viewModel.exitSplitScreen() },
-                                onSplitSelectPane = { viewModel.setSplitActivePane(it) }
+                                onSplitSelectPane = { viewModel.setSplitActivePane(it) },
+                                hideDistractingMode = hideDistractingMode,
+                                hasHiddenElements = hasHiddenOnHost,
+                                onDoneHideMode = {
+                                    activeTab?.let { webViewPool.peek(it.id)?.let { wv -> PageTools.setDistractionHiderMode(wv, false) } }
+                                    viewModel.setHideDistractingMode(false)
+                                },
+                                onResetHiddenElements = {
+                                    activeHost?.let { host -> viewModel.clearHiddenSelectors(host) }
+                                    activeTab?.let { webViewPool.peek(it.id)?.let { wv -> PageTools.clearHiddenSelectors(wv) } }
+                                },
+                                onEdgeBack = {
+                                    val wv = activeTab?.let { webViewPool.peek(it.id) }
+                                    if (wv != null && wv.canGoBack()) wv.goBack()
+                                },
+                                onEdgeForward = {
+                                    val wv = activeTab?.let { webViewPool.peek(it.id) }
+                                    if (wv != null && wv.canGoForward()) wv.goForward()
+                                },
+                                onPullToReload = {
+                                    activeTab?.let { webViewPool.peek(it.id)?.reload() }
+                                }
                             )
                         }
 
                         BrowserScreen.OPEN_PAGES -> {
                             OpenPagesScreen(
                                 tabs = spaceTabs,
+                                tabGroups = tabGroups,
                                 activeTabId = activeTabId,
                                 currentSpace = currentSpace,
                                 closedTabsCount = closedTabs.size,
+                                getThumbnail = { id -> webViewPool.getThumbnail(id) },
                                 onSelectTab = { viewModel.selectTab(it) },
                                 onCloseTab = { viewModel.closeTab(it) },
                                 onTogglePinTab = { viewModel.togglePinTab(it) },
-                                onSplitTab = { id -> viewModel.enterSplitScreen(id) },
+                                onMoveToGroup = { t -> viewModel.openSheet(BrowserSheet.MoveTabToGroup(t)) },
+                                onManageGroups = { viewModel.openSheet(BrowserSheet.TabGroups) },
                                 onNewTab = { viewModel.openSearchOverlay("") },
-                                onNewPrivateTab = { viewModel.openPrivateTab() },
-                                onCloseAllKeepPinned = { viewModel.closeAllTabsKeepPinned() },
+                                onNewPrivateTab = { requestPrivateTabAccess(viewModel) },
+                                onCloseAllKeepPinned = { viewModel.openSheet(BrowserSheet.ConfirmCloseAllTabs) },
                                 onOpenSpaces = { viewModel.openSheet(BrowserSheet.Spaces) },
-                                onOpenClosedTabs = { viewModel.openSheet(BrowserSheet.ClosedTabs) }
+                                onOpenClosedTabs = { viewModel.openSheet(BrowserSheet.ClosedTabs) },
+                                onLinkCopied = { viewModel.showToast(localizedCtx.getString(R.string.msg_link_copied)) }
                             )
                         }
 
@@ -796,31 +963,70 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Single floating translucent Liquid Bar
-                    PothBottomBar(
-                        currentScreen = screen,
-                        currentSiteLabel = activeTab?.let { tab ->
-                            if (tab.url.startsWith("file://", ignoreCase = true)) {
-                                tab.title.ifBlank { localizedCtx.getString(R.string.more_offline_pages_title) }
-                            } else {
-                                UrlUtils.displayDomain(tab.url)
-                            }
-                        }.orEmpty(),
-                        isSecureSite = UrlUtils.isSecureUrl(activeTab?.url),
-                        openPagesCount = spaceTabs.size,
-                        isPrivate = activeTab?.isPrivate == true || privateMode,
-                        visible = showLiquidBar,
-                        isMoreOpen = sheet is BrowserSheet.MoreMenu,
-                        isSearchOpen = searchOverlayOpen,
-                        onHome = { viewModel.goHome() },
-                        onSearch = { viewModel.openSearchOverlay() },
-                        onOpenPages = { viewModel.openPagesList() },
-                        onLongPressTabPrivate = { viewModel.openPrivateTab() },
-                        onMore = { viewModel.openSheet(BrowserSheet.MoreMenu) },
+                    // Floating Safari Address Pill directly above the 4-item Liquid Nav Bar
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.align(Alignment.BottomCenter)
-                    )
+                    ) {
+                        AddressPill(
+                            visible = showAddressPill,
+                            domain = activeTab?.let { tab ->
+                                if (tab.url.startsWith("file://", ignoreCase = true)) {
+                                    tab.title.ifBlank { localizedCtx.getString(R.string.more_offline_pages_title) }
+                                } else {
+                                    UrlUtils.displayDomain(tab.url)
+                                }
+                            }.orEmpty(),
+                            isSecure = UrlUtils.isSecureUrl(activeTab?.url),
+                            isLoading = activeTab?.isLoading == true,
+                            progress = activeTab?.progress ?: 0,
+                            isPrivate = activeTab?.isPrivate == true || privateMode,
+                            onTapAddress = { viewModel.openSearchOverlay(activeTab?.url.orEmpty()) },
+                            onReloadOrStop = {
+                                val t = activeTab ?: return@AddressPill
+                                val wv = webViewPool.peek(t.id) ?: return@AddressPill
+                                if (t.isLoading) wv.stopLoading() else wv.reload()
+                            },
+                            onSwipeNextTab = { viewModel.switchAdjacentTab(1) },
+                            onSwipePrevTab = { viewModel.switchAdjacentTab(-1) },
+                            modifier = Modifier.padding(bottom = 8.dp)
+                        )
 
-                    // Undo closed tab banner
+                        PothBottomBar(
+                            currentScreen = screen,
+                            currentSiteLabel = activeTab?.let { tab ->
+                                if (tab.url.startsWith("file://", ignoreCase = true)) {
+                                    tab.title.ifBlank { localizedCtx.getString(R.string.more_offline_pages_title) }
+                                } else {
+                                    UrlUtils.displayDomain(tab.url)
+                                }
+                            }.orEmpty(),
+                            isSecureSite = UrlUtils.isSecureUrl(activeTab?.url),
+                            openPagesCount = spaceTabs.size,
+                            isPrivate = activeTab?.isPrivate == true || privateMode,
+                            visible = showLiquidBar,
+                            isMoreOpen = sheet is BrowserSheet.MoreMenu,
+                            isSearchOpen = searchOverlayOpen,
+                            onHome = { viewModel.goHome() },
+                            onSearch = {
+                                val initial = if (screen == BrowserScreen.WEB) activeTab?.url.orEmpty() else ""
+                                viewModel.openSearchOverlay(initial)
+                            },
+                            onOpenPages = {
+                                if (screen == BrowserScreen.WEB) activeTab?.id?.let { webViewPool.captureThumbnail(it) }
+                                viewModel.openPagesList()
+                            },
+                            onLongPressTabPrivate = { requestPrivateTabAccess(viewModel) },
+                            onMore = { viewModel.openSheet(BrowserSheet.MoreMenu) }
+                        )
+                    }
+
+                    // Undo closed tab & toast banners
+                    val bannerBottomPad = when {
+                        showAddressPill -> 150.dp
+                        showLiquidBar -> 92.dp
+                        else -> 18.dp
+                    }
                     if (!isInPipMode) {
                         AnimatedVisibility(
                             visible = undoBanner != null,
@@ -829,7 +1035,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(bottom = if (showLiquidBar) 92.dp else 18.dp, start = 16.dp, end = 16.dp)
+                                .padding(bottom = bannerBottomPad, start = 16.dp, end = 16.dp)
                         ) {
                             undoBanner?.let { banner ->
                                 Row(
@@ -854,7 +1060,6 @@ class MainActivity : ComponentActivity() {
                             }
                         }
 
-                        // Toast banner
                         AnimatedVisibility(
                             visible = !toastMessage.isNullOrBlank() && undoBanner == null,
                             enter = fadeIn(),
@@ -862,7 +1067,7 @@ class MainActivity : ComponentActivity() {
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
-                                .padding(bottom = if (showLiquidBar) 92.dp else 18.dp, start = 16.dp, end = 16.dp)
+                                .padding(bottom = bannerBottomPad, start = 16.dp, end = 16.dp)
                         ) {
                             toastMessage?.let { msg ->
                                 ToastBanner(message = msg, onDismiss = { viewModel.dismissToast() })
@@ -874,6 +1079,8 @@ class MainActivity : ComponentActivity() {
                     SearchOverlay(
                         visible = searchOverlayOpen,
                         query = searchDraft,
+                        isPrivate = privateMode,
+                        openTabs = spaceTabs,
                         bookmarks = bookmarks,
                         history = history,
                         shortcuts = shortcuts,
@@ -888,6 +1095,8 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         },
+                        onSelectOpenTab = { id -> viewModel.selectTab(id) },
+                        onVoiceSearch = { launchVoiceSearch(localizedCtx) },
                         onDismiss = { viewModel.closeSearchOverlay() }
                     )
 
@@ -907,35 +1116,49 @@ class MainActivity : ComponentActivity() {
 
                 // Sheets & Dialogs
                 if (!isInPipMode) {
-                    val activeHost = UrlUtils.extractHost(activeTab?.url)
                     when (val currentSheet = sheet) {
                         BrowserSheet.None -> Unit
                         BrowserSheet.MoreMenu -> MoreMenuSheet(
                             desktopSiteForPage = viewModel.isDesktopSiteForHost(activeHost),
                             adBlockForPage = viewModel.isAdBlockEnabledForHost(activeHost),
                             privateMode = privateMode,
-                            nightMode = prefs.nightMode,
-                            textZoomPercent = prefs.textZoom,
+                            isDarkMode = effectiveDark,
+                            hideDistractingMode = hideDistractingMode,
+                            isSpeakingTts = isSpeakingTts,
+                            textZoomPercent = viewModel.getSiteTextZoom(activeHost),
                             onDismiss = { viewModel.closeSheet() },
                             onToggleDesktopSite = {
                                 viewModel.toggleDesktopSiteForCurrentPage(activeHost)
-                                viewModel.closeSheet()
-                            },
-                            onToggleAdBlockSite = {
-                                viewModel.toggleAdBlockForCurrentPage(activeHost)
                                 viewModel.closeSheet()
                             },
                             onFindInPage = {
                                 if (screen == BrowserScreen.WEB && activeTab != null) viewModel.openFindInPage()
                                 else viewModel.showToast(localizedCtx.getString(R.string.msg_open_page_first))
                             },
-                            onTextZoomChange = { viewModel.setTextZoom(it) },
-                            onSaveOffline = { saveCurrentPageOffline(localizedCtx) },
-                            onOpenOfflinePages = { viewModel.openSheet(BrowserSheet.OfflinePages) },
+                            onTextZoomChange = { viewModel.setSiteTextZoom(activeHost, it) },
+                            onReaderMode = { openReaderMode(localizedCtx) },
+                            onTranslateBangla = { translateActivePage("bn", localizedCtx) },
+                            onTranslateEnglish = { translateActivePage("en", localizedCtx) },
+                            onListenToPage = { toggleListenToPage(localizedCtx) },
+                            onScreenshotVisible = { captureScreenshot(fullPage = false, localizedCtx) },
+                            onScreenshotFull = { captureScreenshot(fullPage = true, localizedCtx) },
+                            onSavePdf = { exportActivePagePdf(localizedCtx) },
                             onQrShare = {
                                 val t = activeTab
                                 if (screen == BrowserScreen.WEB && t != null && UrlUtils.isSafeHttpUrl(t.url)) {
                                     viewModel.openSheet(BrowserSheet.QrShare(t.url, t.title))
+                                } else {
+                                    viewModel.showToast(localizedCtx.getString(R.string.msg_open_page_first))
+                                }
+                            },
+                            onToggleHideDistracting = {
+                                val t = activeTab
+                                val wv = t?.let { webViewPool.peek(it.id) }
+                                if (screen == BrowserScreen.WEB && wv != null) {
+                                    val next = !hideDistractingMode
+                                    viewModel.setHideDistractingMode(next)
+                                    PageTools.setDistractionHiderMode(wv, next)
+                                    viewModel.closeSheet()
                                 } else {
                                     viewModel.showToast(localizedCtx.getString(R.string.msg_open_page_first))
                                 }
@@ -945,6 +1168,7 @@ class MainActivity : ComponentActivity() {
                                 if (t != null) viewModel.enterSplitScreen(t.id)
                                 else viewModel.showToast(localizedCtx.getString(R.string.msg_open_page_first))
                             },
+                            onAddToHomeScreen = { pinActiveSiteToHomeScreen(localizedCtx) },
                             onSaveBookmark = {
                                 viewModel.saveCurrentPage(
                                     localizedCtx.getString(R.string.msg_page_saved),
@@ -953,17 +1177,37 @@ class MainActivity : ComponentActivity() {
                                 )
                                 viewModel.closeSheet()
                             },
-                            onOpenDownloads = { viewModel.openDownloadsScreen() },
+                            onOpenBookmarks = { viewModel.openSheet(BrowserSheet.SavedPages) },
                             onOpenHistory = { viewModel.openSheet(BrowserSheet.History) },
-                            onTogglePrivate = {
-                                viewModel.togglePrivateMode(
-                                    localizedCtx.getString(R.string.msg_private_on),
-                                    localizedCtx.getString(R.string.msg_private_off)
-                                )
+                            onOpenOfflinePages = { viewModel.openSheet(BrowserSheet.OfflinePages) },
+                            onSaveOffline = { saveCurrentPageOffline(localizedCtx) },
+                            onOpenPasswords = { viewModel.openSheet(BrowserSheet.Passwords) },
+                            onToggleAdBlockSite = {
+                                viewModel.toggleAdBlockForCurrentPage(activeHost)
                                 viewModel.closeSheet()
                             },
-                            onToggleNight = { viewModel.setNightMode(!prefs.nightMode) },
-                            onOpenUsageStats = { viewModel.openSheet(BrowserSheet.UsageStats) },
+                            onOpenPrivacyReport = { viewModel.openSheet(BrowserSheet.UsageStats) },
+                            onOpenDownloads = { viewModel.openDownloadsScreen() },
+                            onOpenSpaces = { viewModel.openSheet(BrowserSheet.Spaces) },
+                            onTogglePrivate = {
+                                if (!privateMode && prefs.privateLockEnabled) {
+                                    authenticateForAction(localizedCtx) {
+                                        viewModel.setPrivateUnlocked(true)
+                                        viewModel.togglePrivateMode(
+                                            localizedCtx.getString(R.string.msg_private_on),
+                                            localizedCtx.getString(R.string.msg_private_off)
+                                        )
+                                        viewModel.closeSheet()
+                                    }
+                                } else {
+                                    viewModel.togglePrivateMode(
+                                        localizedCtx.getString(R.string.msg_private_on),
+                                        localizedCtx.getString(R.string.msg_private_off)
+                                    )
+                                    viewModel.closeSheet()
+                                }
+                            },
+                            onToggleTheme = { viewModel.toggleAppearanceMode(effectiveDark) },
                             onOpenSettings = { viewModel.openSheet(BrowserSheet.Settings) }
                         )
 
@@ -971,21 +1215,24 @@ class MainActivity : ComponentActivity() {
                             LaunchedEffect(Unit) { viewModel.openDownloadsScreen() }
                         }
 
-                        BrowserSheet.SavedPages -> SavedPagesSheet(
+                        BrowserSheet.SavedPages -> BookmarksFolderSheet(
                             bookmarks = bookmarks,
                             onDismiss = { viewModel.closeSheet() },
-                            onSaveCurrent = {
-                                viewModel.saveCurrentPage(
-                                    localizedCtx.getString(R.string.msg_page_saved),
-                                    localizedCtx.getString(R.string.saved_already),
-                                    localizedCtx.getString(R.string.msg_open_page_first)
-                                )
+                            onSaveCurrent = { folder ->
+                                val t = activeTab
+                                if (t != null && screen == BrowserScreen.WEB && UrlUtils.isSafeHttpUrl(t.url)) {
+                                    viewModel.saveBookmarkWithFolder(t.url, t.title, folder)
+                                    viewModel.showToast(localizedCtx.getString(R.string.msg_page_saved))
+                                } else {
+                                    viewModel.showToast(localizedCtx.getString(R.string.msg_open_page_first))
+                                }
                             },
                             onOpenBookmark = { url -> viewModel.openNewTab(url) },
+                            onUpdateFolder = { url, folder -> viewModel.updateBookmarkFolder(url, folder) },
                             onRemoveBookmark = { url -> viewModel.removeBookmark(url, localizedCtx.getString(R.string.msg_page_removed)) }
                         )
 
-                        BrowserSheet.History -> HistorySheet(
+                        BrowserSheet.History -> HistoryByDateSheet(
                             history = history,
                             onDismiss = { viewModel.closeSheet() },
                             onOpenUrl = { url -> viewModel.openNewTab(url) },
@@ -993,11 +1240,107 @@ class MainActivity : ComponentActivity() {
                             onClearAll = { viewModel.clearHistory(localizedCtx.getString(R.string.msg_history_cleared)) }
                         )
 
+                        BrowserSheet.Passwords -> PasswordsVaultSheet(
+                            passwords = savedPasswords,
+                            unlocked = vaultUnlocked,
+                            currentHost = activeHost,
+                            onRequestUnlock = {
+                                authenticateForAction(localizedCtx) {
+                                    viewModel.setVaultUnlocked(true)
+                                }
+                            },
+                            onAutofill = { username, password ->
+                                val wv = activeTab?.let { webViewPool.peek(it.id) }
+                                if (wv != null) {
+                                    PageTools.autofillCredentials(wv, username, password)
+                                    viewModel.closeSheet()
+                                }
+                            },
+                            onDelete = { viewModel.deletePassword(it) },
+                            onDismiss = { viewModel.closeSheet() }
+                        )
+
+                        BrowserSheet.TabGroups -> TabGroupsSheet(
+                            groups = tabGroups.filter { it.spaceId == activeSpaceId },
+                            onDismiss = { viewModel.closeSheet() },
+                            onCreate = { name -> viewModel.createTabGroup(name) },
+                            onRename = { grp, newName -> viewModel.renameTabGroup(grp, newName) },
+                            onRequestDelete = { grp -> viewModel.openSheet(BrowserSheet.ConfirmDeleteGroup(grp)) }
+                        )
+
+                        is BrowserSheet.ConfirmDeleteGroup -> ConfirmDeleteGroupDialog(
+                            group = currentSheet.group,
+                            onDismiss = { viewModel.openSheet(BrowserSheet.TabGroups) },
+                            onConfirm = {
+                                viewModel.deleteTabGroup(currentSheet.group)
+                                viewModel.openSheet(BrowserSheet.TabGroups)
+                            }
+                        )
+
+                        is BrowserSheet.MoveTabToGroup -> MoveTabToGroupSheet(
+                            tab = currentSheet.tab,
+                            groups = tabGroups.filter { it.spaceId == activeSpaceId },
+                            onDismiss = { viewModel.closeSheet() },
+                            onSelectGroup = { grpName ->
+                                viewModel.moveTabToGroup(currentSheet.tab.id, grpName)
+                                viewModel.closeSheet()
+                            }
+                        )
+
+                        is BrowserSheet.ReaderMode -> ReaderModeSheet(
+                            article = currentSheet.article,
+                            url = currentSheet.url,
+                            onDismiss = { viewModel.closeSheet() }
+                        )
+
+                        is BrowserSheet.LinkActions -> LinkActionsSheet(
+                            url = currentSheet.url,
+                            onDismiss = { viewModel.closeSheet() },
+                            onOpen = {
+                                val t = activeTab
+                                if (t != null && screen == BrowserScreen.WEB) {
+                                    webViewPool.peek(t.id)?.loadUrl(currentSheet.url)
+                                    viewModel.closeSheet()
+                                } else {
+                                    viewModel.openNewTab(currentSheet.url)
+                                }
+                            },
+                            onOpenBackground = {
+                                viewModel.openBackgroundTab(currentSheet.url)
+                                viewModel.closeSheet()
+                            },
+                            onOpenPrivate = {
+                                viewModel.closeSheet()
+                                requestPrivateTabAccess(viewModel, currentSheet.url)
+                            },
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(currentSheet.url))
+                                viewModel.showToast(localizedCtx.getString(R.string.msg_link_copied))
+                                viewModel.closeSheet()
+                            },
+                            onShare = {
+                                shareTextLink(currentSheet.url, localizedCtx)
+                                viewModel.closeSheet()
+                            }
+                        )
+
+                        is BrowserSheet.BookmarkEditor -> viewModel.closeSheet()
+                        BrowserSheet.TextZoom -> viewModel.closeSheet()
+
+                        BrowserSheet.ConfirmCloseAllTabs -> ConfirmCloseAllTabsDialog(
+                            onDismiss = { viewModel.closeSheet() },
+                            onConfirm = {
+                                viewModel.closeAllTabsKeepPinned()
+                                viewModel.closeSheet()
+                            }
+                        )
+
                         BrowserSheet.Settings -> SettingsSheet(
                             prefs = prefs,
                             isAdBlockUpdating = isAdBlockUpdating,
                             onDismiss = { viewModel.closeSheet() },
                             onSetLanguage = { viewModel.setLanguage(it) },
+                            onSetAppearanceMode = { viewModel.setAppearanceMode(it) },
                             onPickWallpaper = {
                                 skipNextLock = true
                                 wallpaperPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
@@ -1011,14 +1354,19 @@ class MainActivity : ComponentActivity() {
                                     failMsg = localizedCtx.getString(R.string.settings_adblock_update_fail)
                                 )
                             },
-                            onToggleDataSaver = { viewModel.setDataSaver(it) },
+                            onAutoCloseModeChange = { viewModel.setAutoCloseTabsMode(it) },
                             onTextZoomChange = { viewModel.setTextZoom(it) },
                             onToggleAppLock = { enabled ->
                                 if (enabled && !AppLockHelper.isDeviceLockAvailable(this@MainActivity)) {
                                     viewModel.showToast(localizedCtx.getString(R.string.lock_unavailable))
                                 } else viewModel.setAppLock(enabled)
                             },
-                            onSelectSearchEngine = { viewModel.setSearchEngine(it) },
+                            onTogglePrivateLock = { enabled ->
+                                if (enabled && !AppLockHelper.isDeviceLockAvailable(this@MainActivity)) {
+                                    viewModel.showToast(localizedCtx.getString(R.string.lock_unavailable))
+                                } else viewModel.setPrivateLock(enabled)
+                            },
+                            onSetDefaultBrowser = { requestDefaultBrowserRole() },
                             onOpenSitePermissions = { viewModel.openSheet(BrowserSheet.SitePermissions) },
                             onOpenUsageStats = { viewModel.openSheet(BrowserSheet.UsageStats) },
                             onClearCacheOnly = {
@@ -1082,7 +1430,7 @@ class MainActivity : ComponentActivity() {
                         BrowserSheet.SitePermissions -> SitePermissionsSheet(
                             settings = siteSettings,
                             onDismiss = { viewModel.closeSheet() },
-                            onUpdate = { host, cam, mic -> viewModel.updateSitePermission(host, cam, mic) },
+                            onUpdate = { host, cam, mic, loc -> viewModel.updateSitePermission(host, cam, mic, loc) },
                             onDelete = { viewModel.deleteSiteSetting(it) }
                         )
 
@@ -1144,6 +1492,25 @@ class MainActivity : ComponentActivity() {
                             prompt = prompt,
                             onDecision = { allow, remember ->
                                 handleSitePermissionDecision(prompt, allow, remember)
+                            }
+                        )
+                    }
+
+                    locationPermissionPrompt?.let { prompt ->
+                        LocationPermissionDialog(
+                            prompt = prompt,
+                            onDecision = { allow, remember ->
+                                handleLocationPermissionDecision(allow, remember)
+                            }
+                        )
+                    }
+
+                    pendingPasswordSave?.let { pending ->
+                        PasswordSaveDialog(
+                            pending = pending,
+                            onDismiss = { viewModel.dismissPasswordSave() },
+                            onSave = {
+                                viewModel.confirmPasswordSave(localizedCtx.getString(R.string.msg_password_saved))
                             }
                         )
                     }
@@ -1345,6 +1712,8 @@ class MainActivity : ComponentActivity() {
             skipNextLock = false
             return
         }
+        vm.setVaultUnlocked(false)
+        vm.setPrivateUnlocked(false)
         if (vm.prefs.value.appLockEnabled && !isAuthenticating && !isInPipMode) {
             vm.lockIfEnabled()
         }
@@ -1374,6 +1743,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        runCatching {
+            textToSpeech?.stop()
+            textToSpeech?.shutdown()
+            textToSpeech = null
+        }
         if (mediaReceiverRegistered) {
             runCatching { unregisterReceiver(mediaControlReceiver) }
             mediaReceiverRegistered = false
@@ -1383,6 +1757,293 @@ class MainActivity : ComponentActivity() {
         ProfileManager.flushAllProfiles()
         webViewPool.destroyAll()
         super.onDestroy()
+    }
+
+    private fun isEffectiveDarkNow(): Boolean {
+        val mode = viewModelOrNull?.prefs?.value?.appearanceMode ?: BrowserPreferences.APPEARANCE_LIGHT
+        return when (mode) {
+            BrowserPreferences.APPEARANCE_DARK -> true
+            BrowserPreferences.APPEARANCE_LIGHT -> false
+            else -> (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+        }
+    }
+
+    private fun requestPrivateTabAccess(vm: BrowserViewModel, url: String = "https://www.google.com") {
+        val ctx = localizedContext()
+        if (vm.prefs.value.privateLockEnabled && !vm.privateUnlocked.value && AppLockHelper.isDeviceLockAvailable(this)) {
+            authenticateForAction(ctx) {
+                vm.setPrivateUnlocked(true)
+                vm.openPrivateTab(url)
+            }
+        } else {
+            vm.openPrivateTab(url)
+        }
+    }
+
+    private fun authenticateForAction(ctx: Context, onSuccess: () -> Unit) {
+        if (isAuthenticating) return
+        if (!AppLockHelper.isDeviceLockAvailable(this)) {
+            viewModelOrNull?.showToast(ctx.getString(R.string.lock_unavailable))
+            return
+        }
+        isAuthenticating = true
+        pendingBiometricAction = onSuccess
+        runCatching {
+            AppLockHelper.authenticate(
+                activity = this,
+                title = ctx.getString(R.string.lock_title),
+                subtitle = ctx.getString(R.string.lock_desc),
+                cancelLabel = ctx.getString(R.string.shortcut_cancel),
+                onSuccess = {
+                    isAuthenticating = false
+                    pendingBiometricAction = null
+                    onSuccess()
+                },
+                onUnavailable = {
+                    isAuthenticating = false
+                    pendingBiometricAction = null
+                    viewModelOrNull?.showToast(ctx.getString(R.string.lock_unavailable))
+                },
+                onFailure = {
+                    isAuthenticating = false
+                    pendingBiometricAction = null
+                },
+                fallbackLauncher = { intent ->
+                    runCatching { legacyLockLauncher.launch(intent) }.onFailure {
+                        isAuthenticating = false
+                        pendingBiometricAction = null
+                    }
+                }
+            )
+        }.onFailure {
+            isAuthenticating = false
+            pendingBiometricAction = null
+        }
+    }
+
+    private fun handleLocationPermissionDecision(allow: Boolean, remember: Boolean) {
+        val vm = viewModelOrNull ?: return
+        if (!allow) {
+            vm.resolveLocationPermission(allow = false, remember = remember)
+            return
+        }
+        val hasFine = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val hasCoarse = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (hasFine || hasCoarse) {
+            vm.resolveLocationPermission(allow = true, remember = remember)
+        } else {
+            pendingLocationPermissionRemember = remember
+            skipNextLock = true
+            runCatching {
+                locationRuntimePermissionLauncher.launch(
+                    arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                )
+            }.onFailure {
+                skipNextLock = false
+                pendingLocationPermissionRemember = false
+                vm.resolveLocationPermission(allow = false, remember = false)
+            }
+        }
+    }
+
+    private fun launchVoiceSearch(ctx: Context) {
+        val vm = viewModelOrNull ?: return
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, ctx.getString(R.string.search_voice))
+        }
+        runCatching {
+            skipNextLock = true
+            voiceSearchLauncher.launch(intent)
+        }.onFailure {
+            skipNextLock = false
+            vm.showToast(ctx.getString(R.string.msg_voice_unavailable))
+        }
+    }
+
+    private fun openReaderMode(ctx: Context) {
+        val vm = viewModelOrNull ?: return
+        val t = vm.activeTab()
+        val wv = t?.let { webViewPool.peek(it.id) }
+        if (t == null || wv == null) {
+            vm.showToast(ctx.getString(R.string.msg_open_page_first))
+            return
+        }
+        PageTools.extractReaderArticle(wv) { article ->
+            runOnUiThread {
+                if (article == null) {
+                    vm.showToast(ctx.getString(R.string.msg_reader_unavailable))
+                } else {
+                    vm.openSheet(BrowserSheet.ReaderMode(article, t.url))
+                }
+            }
+        }
+    }
+
+    private fun translateActivePage(targetLang: String, ctx: Context) {
+        val vm = viewModelOrNull ?: return
+        val t = vm.activeTab()
+        val wv = t?.let { webViewPool.peek(it.id) }
+        if (t == null || wv == null || !UrlUtils.isSafeHttpUrl(t.url)) {
+            vm.showToast(ctx.getString(R.string.msg_open_page_first))
+            return
+        }
+        val translated = UrlUtils.translateUrl(t.url, targetLang)
+        wv.loadUrl(translated)
+        vm.closeSheet()
+    }
+
+    private fun toggleListenToPage(ctx: Context) {
+        val vm = viewModelOrNull ?: return
+        if (vm.isSpeakingTts.value) {
+            runCatching { textToSpeech?.stop() }
+            vm.setSpeakingTts(false)
+            vm.closeSheet()
+            return
+        }
+        val t = vm.activeTab()
+        val wv = t?.let { webViewPool.peek(it.id) }
+        if (t == null || wv == null) {
+            vm.showToast(ctx.getString(R.string.msg_open_page_first))
+            return
+        }
+        PageTools.extractSpeechText(wv) { speechText ->
+            runOnUiThread {
+                if (speechText.isBlank()) {
+                    vm.showToast(ctx.getString(R.string.msg_reader_unavailable))
+                    return@runOnUiThread
+                }
+                val startSpeaking = {
+                    val tts = textToSpeech
+                    if (tts != null) {
+                        val lang = if (vm.prefs.value.language == "bn") Locale("bn", "BD") else Locale.US
+                        runCatching { tts.language = lang }
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) {
+                                runOnUiThread { vm.setSpeakingTts(false) }
+                            }
+                            @Deprecated("Deprecated in Java")
+                            override fun onError(utteranceId: String?) {
+                                runOnUiThread { vm.setSpeakingTts(false) }
+                            }
+                        })
+                        tts.speak(speechText.take(3500), TextToSpeech.QUEUE_FLUSH, null, "noir_tts")
+                        vm.setSpeakingTts(true)
+                        vm.closeSheet()
+                    }
+                }
+                if (ttsReady && textToSpeech != null) {
+                    startSpeaking()
+                } else {
+                    textToSpeech = TextToSpeech(applicationContext) { status ->
+                        runOnUiThread {
+                            if (status == TextToSpeech.SUCCESS) {
+                                ttsReady = true
+                                startSpeaking()
+                            } else {
+                                vm.showToast(ctx.getString(R.string.msg_tts_unavailable))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun captureScreenshot(fullPage: Boolean, ctx: Context) {
+        val vm = viewModelOrNull ?: return
+        val t = vm.activeTab()
+        val wv = t?.let { webViewPool.peek(it.id) }
+        if (t == null || wv == null) {
+            vm.showToast(ctx.getString(R.string.msg_open_page_first))
+            return
+        }
+        vm.closeSheet()
+        wv.postDelayed({
+            val file = PageTools.saveScreenshot(applicationContext, wv, fullPage)
+            if (file != null && file.exists()) {
+                vm.showToast(ctx.getString(R.string.msg_screenshot_saved))
+                runCatching {
+                    val uri = ResumableDownloader.uriForFile(this, file)
+                    val intent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    skipNextLock = true
+                    startActivity(Intent.createChooser(intent, file.name))
+                }.onFailure { skipNextLock = false }
+            } else {
+                vm.showToast(ctx.getString(R.string.msg_screenshot_failed))
+            }
+        }, 120L)
+    }
+
+    private fun exportActivePagePdf(ctx: Context) {
+        val vm = viewModelOrNull ?: return
+        val t = vm.activeTab()
+        val wv = t?.let { webViewPool.peek(it.id) }
+        if (t == null || wv == null) {
+            vm.showToast(ctx.getString(R.string.msg_open_page_first))
+            return
+        }
+        vm.closeSheet()
+        if (PageTools.saveAsPdf(this, wv, t.title)) {
+            vm.showToast(ctx.getString(R.string.msg_pdf_started))
+        }
+    }
+
+    private fun pinActiveSiteToHomeScreen(ctx: Context) {
+        val vm = viewModelOrNull ?: return
+        val t = vm.activeTab()
+        if (t == null || !UrlUtils.isSafeHttpUrl(t.url)) {
+            vm.showToast(ctx.getString(R.string.msg_open_page_first))
+            return
+        }
+        vm.closeSheet()
+        val launchIntent = Intent(Intent.ACTION_VIEW, Uri.parse(t.url), this, MainActivity::class.java)
+        val shortcut = ShortcutInfoCompat.Builder(this, "site_${t.url.hashCode()}")
+            .setShortLabel(t.title.ifBlank { UrlUtils.displayDomain(t.url) }.take(20))
+            .setIcon(IconCompat.createWithResource(this, R.mipmap.ic_launcher))
+            .setIntent(launchIntent)
+            .build()
+        if (ShortcutManagerCompat.isRequestPinShortcutSupported(this)) {
+            ShortcutManagerCompat.requestPinShortcut(this, shortcut, null)
+            vm.showToast(ctx.getString(R.string.msg_shortcut_pinned))
+        } else {
+            vm.showToast(ctx.getString(R.string.msg_no_app))
+        }
+    }
+
+    private fun shareTextLink(url: String, ctx: Context) {
+        runCatching {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, url)
+            }
+            skipNextLock = true
+            startActivity(Intent.createChooser(intent, UrlUtils.displayDomain(url)))
+        }.onFailure {
+            skipNextLock = false
+            viewModelOrNull?.showToast(ctx.getString(R.string.msg_no_app))
+        }
+    }
+
+    private fun requestDefaultBrowserRole() {
+        runCatching {
+            skipNextLock = true
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val roleManager = getSystemService(RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_BROWSER) &&
+                    !roleManager.isRoleHeld(RoleManager.ROLE_BROWSER)
+                ) {
+                    defaultBrowserLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_BROWSER))
+                    return
+                }
+            }
+            startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+        }.onFailure { skipNextLock = false }
     }
 
     private fun localizedContext(): Context {

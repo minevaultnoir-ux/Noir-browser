@@ -1,11 +1,15 @@
 package com.example.ui.state
 
+import android.webkit.GeolocationPermissions
 import android.webkit.PermissionRequest
 import android.webkit.SafeBrowsingResponse
 import com.example.browser.PageErrorInfo
+import com.example.browser.ReaderArticle
+import com.example.data.BookmarkEntity
 import com.example.data.DownloadEntity
 import com.example.data.ProjectSpaceEntity
 import com.example.data.ShortcutEntity
+import com.example.data.TabGroupEntity
 
 enum class BrowserScreen {
     HOME,
@@ -64,6 +68,19 @@ data class SitePermissionPrompt(
     val request: PermissionRequest
 )
 
+data class LocationPermissionPrompt(
+    val tabId: String,
+    val origin: String,
+    val host: String,
+    val callback: GeolocationPermissions.Callback
+)
+
+data class PendingPasswordSave(
+    val host: String,
+    val username: String,
+    val password: String
+)
+
 data class FindInPageState(
     val visible: Boolean = false,
     val query: String = "",
@@ -89,12 +106,21 @@ sealed class BrowserSheet {
     data object ClosedTabs : BrowserSheet()
     data object SitePermissions : BrowserSheet()
     data object UsageStats : BrowserSheet()
+    data object Passwords : BrowserSheet()
+    data object TabGroups : BrowserSheet()
+    data class ReaderMode(val article: ReaderArticle, val url: String) : BrowserSheet()
     data class QrShare(val url: String, val title: String) : BrowserSheet()
     data class EditAddress(val initialUrl: String) : BrowserSheet()
     data class ShortcutEditor(val existing: ShortcutEntity? = null) : BrowserSheet()
     data class SpaceEditor(val existing: ProjectSpaceEntity? = null) : BrowserSheet()
     data class ConfirmDeleteSpace(val space: ProjectSpaceEntity) : BrowserSheet()
+    data class ConfirmDeleteGroup(val group: TabGroupEntity) : BrowserSheet()
+    data class MoveTabToGroup(val tab: BrowserTab) : BrowserSheet()
+    data class LinkActions(val url: String) : BrowserSheet()
+    data class BookmarkEditor(val bookmark: BookmarkEntity) : BrowserSheet()
     data class RenameDownload(val item: DownloadEntity) : BrowserSheet()
+    data object TextZoom : BrowserSheet()
+    data object ConfirmCloseAllTabs : BrowserSheet()
     data object ConfirmClearData : BrowserSheet()
     data object ConfirmExit : BrowserSheet()
 }

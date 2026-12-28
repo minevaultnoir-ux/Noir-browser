@@ -25,7 +25,7 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.DataSaverOn
+import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.DataUsage
 import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -36,11 +36,16 @@ import androidx.compose.material.icons.outlined.FormatSize
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.OfflinePin
+import androidx.compose.material.icons.outlined.OpenInBrowser
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Search
@@ -79,6 +84,7 @@ import com.example.R
 import com.example.browser.ResumableDownloader
 import com.example.data.AdBlocker
 import com.example.data.BookmarkEntity
+import com.example.data.BrowserPreferences
 import com.example.data.BrowserPrefs
 import com.example.data.BrowserRepository
 import com.example.data.ClosedTabEntity
@@ -86,7 +92,6 @@ import com.example.data.DownloadEntity
 import com.example.data.HistoryEntity
 import com.example.data.OfflinePageEntity
 import com.example.data.ProjectSpaceEntity
-import com.example.data.SearchEngine
 import com.example.data.SiteSettingEntity
 import com.example.data.UrlUtils
 import com.example.data.UsageDailyEntity
@@ -107,15 +112,17 @@ fun SettingsSheet(
     isAdBlockUpdating: Boolean,
     onDismiss: () -> Unit,
     onSetLanguage: (String) -> Unit,
+    onSetAppearanceMode: (String) -> Unit,
     onPickWallpaper: () -> Unit,
     onResetWallpaper: () -> Unit,
     onToggleDesktop: (Boolean) -> Unit,
     onToggleAdBlock: (Boolean) -> Unit,
     onUpdateAdBlockList: () -> Unit,
-    onToggleDataSaver: (Boolean) -> Unit,
+    onAutoCloseModeChange: (String) -> Unit,
     onTextZoomChange: (Int) -> Unit,
     onToggleAppLock: (Boolean) -> Unit,
-    onSelectSearchEngine: (SearchEngine) -> Unit,
+    onTogglePrivateLock: (Boolean) -> Unit,
+    onSetDefaultBrowser: () -> Unit,
     onOpenSitePermissions: () -> Unit,
     onOpenUsageStats: () -> Unit,
     onClearCacheOnly: () -> Unit,
@@ -176,9 +183,50 @@ fun SettingsSheet(
                 }
 
                 // General section
-                if (matches("language", "ভাষা", "wallpaper", "ওয়ালপেপার", "gallery", "photo", "search", "google", "bing", "duckduckgo", "সার্চ")) {
+                if (matches("language", "ভাষা", "appearance", "theme", "light", "dark", "day", "night", "system", "থিম", "দিন", "রাত", "wallpaper", "ওয়ালপেপার", "gallery", "photo", "default", "browser", "ডিফল্ট")) {
                     NoirGlassSectionLabel(stringResource(R.string.settings_section_general))
                     NoirGlassGroupCard {
+                        if (matches("appearance", "theme", "light", "dark", "day", "night", "system", "থিম", "দিন", "রাত")) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        if (colors.isDark) Icons.Outlined.DarkMode else Icons.Outlined.LightMode,
+                                        contentDescription = null,
+                                        tint = colors.accent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(stringResource(R.string.settings_appearance_title), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = colors.textPrimary)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val modes = listOf(
+                                        BrowserPreferences.APPEARANCE_LIGHT to R.string.appearance_light,
+                                        BrowserPreferences.APPEARANCE_DARK to R.string.appearance_dark,
+                                        BrowserPreferences.APPEARANCE_SYSTEM to R.string.appearance_system
+                                    )
+                                    modes.forEach { (key, labelRes) ->
+                                        val selected = prefs.appearanceMode == key
+                                        NoirGlassCapsule(
+                                            onClick = { onSetAppearanceMode(key) },
+                                            tier = if (selected) NoirGlassTier.ACCENT else NoirGlassTier.CARD,
+                                            modifier = Modifier.weight(1f).height(48.dp),
+                                            testTag = "appearance_$key"
+                                        ) {
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                color = if (selected) colors.accent else colors.textPrimary,
+                                                fontSize = 13.sp,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                            NoirGlassDivider()
+                        }
+
                         if (matches("language", "ভাষা")) {
                             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -191,12 +239,12 @@ fun SettingsSheet(
                                     NoirGlassCapsule(
                                         onClick = { onSetLanguage("en") },
                                         tier = if (prefs.language == "en") NoirGlassTier.ACCENT else NoirGlassTier.CARD,
-                                        modifier = Modifier.weight(1f).height(40.dp)
+                                        modifier = Modifier.weight(1f).height(48.dp)
                                     ) { Text("English", color = if (prefs.language == "en") colors.accent else colors.textPrimary, fontWeight = FontWeight.SemiBold) }
                                     NoirGlassCapsule(
                                         onClick = { onSetLanguage("bn") },
                                         tier = if (prefs.language == "bn") NoirGlassTier.ACCENT else NoirGlassTier.CARD,
-                                        modifier = Modifier.weight(1f).height(40.dp)
+                                        modifier = Modifier.weight(1f).height(48.dp)
                                     ) { Text("বাংলা", color = if (prefs.language == "bn") colors.accent else colors.textPrimary, fontWeight = FontWeight.SemiBold) }
                                 }
                             }
@@ -215,14 +263,14 @@ fun SettingsSheet(
                                     NoirGlassCapsule(
                                         onClick = onPickWallpaper,
                                         tier = NoirGlassTier.ACCENT,
-                                        modifier = Modifier.weight(1f).height(40.dp),
+                                        modifier = Modifier.weight(1f).height(48.dp),
                                         testTag = "settings_pick_wallpaper"
                                     ) { Text(stringResource(R.string.settings_wallpaper_pick), color = colors.accent, fontSize = 13.sp, maxLines = 1) }
                                     if (prefs.wallpaperPath.isNotBlank()) {
                                         NoirGlassCapsule(
                                             onClick = onResetWallpaper,
                                             tier = NoirGlassTier.CARD,
-                                            modifier = Modifier.height(40.dp)
+                                            modifier = Modifier.height(48.dp)
                                         ) { Text(stringResource(R.string.settings_wallpaper_reset), color = colors.textSecondary, fontSize = 13.sp) }
                                     }
                                 }
@@ -230,30 +278,19 @@ fun SettingsSheet(
                             NoirGlassDivider()
                         }
 
-                        if (matches("search", "google", "bing", "duckduckgo", "সার্চ")) {
-                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
-                                Text(stringResource(R.string.settings_search_title), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = colors.textPrimary)
-                                Spacer(Modifier.height(8.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    SearchEngine.entries.forEach { engine ->
-                                        val selected = prefs.searchEngine == engine
-                                        NoirGlassCapsule(
-                                            onClick = { onSelectSearchEngine(engine) },
-                                            tier = if (selected) NoirGlassTier.ACCENT else NoirGlassTier.CARD,
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                            modifier = Modifier.weight(1f).height(38.dp)
-                                        ) {
-                                            Text(engine.label, fontSize = 12.5.sp, color = if (selected) colors.accent else colors.textSecondary, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
-                                        }
-                                    }
-                                }
-                            }
+                        if (matches("default", "browser", "ডিফল্ট")) {
+                            SettingsActionRow(
+                                icon = Icons.Outlined.OpenInBrowser,
+                                title = stringResource(R.string.settings_default_browser_title),
+                                desc = stringResource(R.string.settings_default_browser_desc),
+                                onClick = onSetDefaultBrowser
+                            )
                         }
                     }
                 }
 
                 // Browsing & Ad Block section
-                if (matches("desktop", "ডেস্কটপ", "ad block", "adblock", "filter", "data saver", "text", "size", "zoom", "অ্যাড", "ডেটা", "লেখার")) {
+                if (matches("desktop", "ডেস্কটপ", "ad block", "adblock", "filter", "text", "size", "zoom", "auto", "close", "tab", "অ্যাড", "লেখার", "ট্যাব")) {
                     NoirGlassSectionLabel(stringResource(R.string.settings_section_browsing))
                     NoirGlassGroupCard {
                         if (matches("desktop", "ডেস্কটপ")) {
@@ -279,7 +316,7 @@ fun SettingsSheet(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable(enabled = !isAdBlockUpdating) { onUpdateAdBlockList() }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                                    .padding(horizontal = 12.dp, vertical = 12.dp)
                             ) {
                                 if (isAdBlockUpdating) {
                                     CircularProgressIndicator(strokeWidth = 2.dp, color = colors.accent, modifier = Modifier.size(18.dp))
@@ -295,14 +332,40 @@ fun SettingsSheet(
                             }
                             NoirGlassDivider()
                         }
-                        if (matches("data saver", "ডেটা")) {
-                            SettingsToggleRow(
-                                icon = Icons.Outlined.DataSaverOn,
-                                title = stringResource(R.string.settings_datasaver_title),
-                                desc = stringResource(R.string.settings_datasaver_desc),
-                                checked = prefs.dataSaverEnabled,
-                                onCheckedChange = onToggleDataSaver
-                            )
+                        if (matches("auto", "close", "tab", "ট্যাব")) {
+                            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(Icons.Outlined.Schedule, contentDescription = null, tint = colors.accent, modifier = Modifier.size(20.dp))
+                                    Spacer(Modifier.width(10.dp))
+                                    Text(stringResource(R.string.settings_autoclose_title), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = colors.textPrimary)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    val options = listOf(
+                                        BrowserPreferences.AUTO_CLOSE_NEVER to R.string.autoclose_never,
+                                        BrowserPreferences.AUTO_CLOSE_1D to R.string.autoclose_1d,
+                                        BrowserPreferences.AUTO_CLOSE_1W to R.string.autoclose_1w,
+                                        BrowserPreferences.AUTO_CLOSE_1M to R.string.autoclose_1m
+                                    )
+                                    options.forEach { (key, labelRes) ->
+                                        val selected = prefs.autoCloseTabsMode == key
+                                        NoirGlassCapsule(
+                                            onClick = { onAutoCloseModeChange(key) },
+                                            tier = if (selected) NoirGlassTier.ACCENT else NoirGlassTier.CARD,
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                                            modifier = Modifier.weight(1f).height(48.dp)
+                                        ) {
+                                            Text(
+                                                text = stringResource(labelRes),
+                                                fontSize = 11.5.sp,
+                                                color = if (selected) colors.accent else colors.textPrimary,
+                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             NoirGlassDivider()
                         }
                         if (matches("text", "size", "zoom", "লেখার")) {
@@ -326,7 +389,7 @@ fun SettingsSheet(
                 }
 
                 // Security & Permissions section
-                if (matches("lock", "fingerprint", "permission", "site", "camera", "mic", "microphone", "লক", "ক্যামেরা", "মাইক", "অনুমতি")) {
+                if (matches("lock", "fingerprint", "private", "permission", "site", "camera", "mic", "location", "লক", "গোপন", "ক্যামেরা", "মাইক", "অবস্থান", "অনুমতি")) {
                     NoirGlassSectionLabel(stringResource(R.string.settings_section_security))
                     NoirGlassGroupCard {
                         SettingsToggleRow(
@@ -335,6 +398,14 @@ fun SettingsSheet(
                             desc = stringResource(R.string.settings_applock_desc),
                             checked = prefs.appLockEnabled,
                             onCheckedChange = onToggleAppLock
+                        )
+                        NoirGlassDivider()
+                        SettingsToggleRow(
+                            icon = Icons.Outlined.VisibilityOff,
+                            title = stringResource(R.string.settings_privatelock_title),
+                            desc = stringResource(R.string.settings_privatelock_desc),
+                            checked = prefs.privateLockEnabled,
+                            onCheckedChange = onTogglePrivateLock
                         )
                         NoirGlassDivider()
                         SettingsActionRow(
@@ -347,12 +418,12 @@ fun SettingsSheet(
                 }
 
                 // Storage & Stats section
-                if (matches("cache", "clear", "data", "usage", "stats", "ক্যাশ", "ডেটা", "ব্যবহার")) {
+                if (matches("cache", "clear", "data", "usage", "stats", "privacy", "report", "ক্যাশ", "ডেটা", "ব্যবহার", "গোপনীয়তা")) {
                     NoirGlassSectionLabel(stringResource(R.string.settings_section_storage))
                     NoirGlassGroupCard {
                         SettingsActionRow(
                             icon = Icons.Outlined.DataUsage,
-                            title = stringResource(R.string.more_usage_title),
+                            title = stringResource(R.string.privacy_report_title),
                             desc = stringResource(R.string.usage_disclaimer),
                             onClick = onOpenUsageStats
                         )
@@ -680,12 +751,26 @@ fun ClosedTabsSheet(
 fun SitePermissionsSheet(
     settings: List<SiteSettingEntity>,
     onDismiss: () -> Unit,
-    onUpdate: (host: String, cam: Boolean?, mic: Boolean?) -> Unit,
+    onUpdate: (host: String, cam: Boolean?, mic: Boolean?, loc: Boolean?) -> Unit,
     onDelete: (String) -> Unit
 ) {
     val colors = PothTheme.colors
-    val permItems = settings.filter { it.cameraAllowed != null || it.micAllowed != null }
+    val permItems = settings.filter { it.cameraAllowed != null || it.micAllowed != null || it.locationAllowed != null }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    fun nextState(current: Boolean?): Boolean? = when (current) {
+        null -> true
+        true -> false
+        false -> null
+    }
+    @Composable
+    fun labelFor(baseRes: Int, value: Boolean?): String {
+        val stateRes = when (value) {
+            true -> R.string.perm_allow
+            false -> R.string.perm_block
+            null -> R.string.site_perm_ask
+        }
+        return "${stringResource(baseRes)} • ${stringResource(stateRes)}"
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.Transparent, dragHandle = null) {
         NoirGlassSheetContainer(testTag = "site_permissions_sheet") {
             Text(stringResource(R.string.settings_site_permissions_title), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, modifier = Modifier.padding(6.dp))
@@ -701,31 +786,44 @@ fun SitePermissionsSheet(
                                     Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.download_delete), tint = colors.danger)
                                 }
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (site.cameraAllowed != null) {
-                                    val camLabel = "${stringResource(R.string.perm_camera)} • ${stringResource(if (site.cameraAllowed) R.string.perm_allow else R.string.perm_block)}"
+                                    val camLabel = labelFor(R.string.perm_camera, site.cameraAllowed)
                                     NoirGlassCapsule(
-                                        onClick = { onUpdate(site.host, !site.cameraAllowed, site.micAllowed) },
-                                        tier = if (site.cameraAllowed) NoirGlassTier.ACCENT else NoirGlassTier.DANGER,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        modifier = Modifier.height(36.dp)
+                                        onClick = { onUpdate(site.host, nextState(site.cameraAllowed), site.micAllowed, site.locationAllowed) },
+                                        tier = if (site.cameraAllowed == true) NoirGlassTier.ACCENT else if (site.cameraAllowed == false) NoirGlassTier.DANGER else NoirGlassTier.CARD,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(48.dp)
                                     ) {
                                         Icon(Icons.Outlined.Videocam, contentDescription = camLabel, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(camLabel, fontSize = 12.sp)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(camLabel, fontSize = 12.5.sp)
                                     }
                                 }
                                 if (site.micAllowed != null) {
-                                    val micLabel = "${stringResource(R.string.perm_mic)} • ${stringResource(if (site.micAllowed) R.string.perm_allow else R.string.perm_block)}"
+                                    val micLabel = labelFor(R.string.perm_mic, site.micAllowed)
                                     NoirGlassCapsule(
-                                        onClick = { onUpdate(site.host, site.cameraAllowed, !site.micAllowed) },
-                                        tier = if (site.micAllowed) NoirGlassTier.ACCENT else NoirGlassTier.DANGER,
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                        modifier = Modifier.height(36.dp)
+                                        onClick = { onUpdate(site.host, site.cameraAllowed, nextState(site.micAllowed), site.locationAllowed) },
+                                        tier = if (site.micAllowed == true) NoirGlassTier.ACCENT else if (site.micAllowed == false) NoirGlassTier.DANGER else NoirGlassTier.CARD,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(48.dp)
                                     ) {
                                         Icon(Icons.Outlined.Mic, contentDescription = micLabel, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(micLabel, fontSize = 12.sp)
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(micLabel, fontSize = 12.5.sp)
+                                    }
+                                }
+                                if (site.locationAllowed != null) {
+                                    val locLabel = labelFor(R.string.perm_location, site.locationAllowed)
+                                    NoirGlassCapsule(
+                                        onClick = { onUpdate(site.host, site.cameraAllowed, site.micAllowed, nextState(site.locationAllowed)) },
+                                        tier = if (site.locationAllowed == true) NoirGlassTier.ACCENT else if (site.locationAllowed == false) NoirGlassTier.DANGER else NoirGlassTier.CARD,
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier.height(48.dp)
+                                    ) {
+                                        Icon(Icons.Outlined.LocationOn, contentDescription = locLabel, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(locLabel, fontSize = 12.5.sp)
                                     }
                                 }
                             }
@@ -753,7 +851,7 @@ fun UsageStatsSheet(
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = Color.Transparent, dragHandle = null) {
         NoirGlassSheetContainer(testTag = "usage_stats_sheet") {
-            Text(stringResource(R.string.more_usage_title), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, modifier = Modifier.padding(6.dp))
+            Text(stringResource(R.string.privacy_report_title), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.textPrimary, modifier = Modifier.padding(6.dp))
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
                 UsageStatCard(

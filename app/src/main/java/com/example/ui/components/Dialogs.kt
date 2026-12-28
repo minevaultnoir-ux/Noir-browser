@@ -538,3 +538,121 @@ fun AppLockScreen(
         }
     }
 }
+
+@Composable
+fun LocationPermissionDialog(
+    prompt: com.example.ui.state.LocationPermissionPrompt,
+    onDecision: (allow: Boolean, remember: Boolean) -> Unit
+) {
+    val colors = PothTheme.colors
+    var rememberChoice by remember { mutableStateOf(true) }
+    Dialog(onDismissRequest = { onDecision(false, false) }) {
+        NoirGlassDialogContainer {
+            Text(
+                text = stringResource(R.string.perm_prompt_title, stringResource(R.string.perm_location)),
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = colors.textPrimary
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(prompt.host, style = MaterialTheme.typography.bodyMedium, color = colors.textSecondary)
+            Spacer(Modifier.height(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { rememberChoice = !rememberChoice }) {
+                Checkbox(
+                    checked = rememberChoice,
+                    onCheckedChange = { rememberChoice = it },
+                    colors = CheckboxDefaults.colors(checkedColor = colors.accent)
+                )
+                Text(stringResource(R.string.perm_remember), style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+            }
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = { onDecision(false, rememberChoice) }, modifier = Modifier.weight(1f).height(48.dp)) {
+                    Text(stringResource(R.string.perm_block), color = colors.danger, fontWeight = FontWeight.SemiBold)
+                }
+                NoirGlassPrimaryButton(onClick = { onDecision(true, rememberChoice) }, modifier = Modifier.weight(1f), height = 48.dp) {
+                    Text(stringResource(R.string.perm_allow))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PasswordSaveDialog(
+    pending: com.example.ui.state.PendingPasswordSave,
+    onDismiss: () -> Unit,
+    onSave: () -> Unit
+) {
+    val colors = PothTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        NoirGlassDialogContainer {
+            Text(
+                text = stringResource(R.string.password_save_title),
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = colors.textPrimary
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.password_save_desc, pending.host, pending.username.ifBlank { "—" }),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.textSecondary
+            )
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.shortcut_cancel), color = colors.textSecondary) }
+                Spacer(Modifier.width(8.dp))
+                NoirGlassPrimaryButton(onClick = onSave, height = 48.dp) {
+                    Text(stringResource(R.string.shortcut_save))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmDeleteGroupDialog(
+    group: com.example.data.TabGroupEntity,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val colors = PothTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        NoirGlassDialogContainer {
+            Text(stringResource(R.string.tabs_group_delete_title), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.danger)
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(R.string.tabs_group_delete_desc, group.name), style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.shortcut_cancel), color = colors.textSecondary) }
+                Spacer(Modifier.width(8.dp))
+                NoirGlassPrimaryButton(onClick = onConfirm, containerColor = colors.danger, height = 48.dp) {
+                    Text(stringResource(R.string.shortcut_delete))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun ConfirmCloseAllTabsDialog(
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit
+) {
+    val colors = PothTheme.colors
+    Dialog(onDismissRequest = onDismiss) {
+        NoirGlassDialogContainer {
+            Text(stringResource(R.string.tabs_close_all_confirm_title), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = colors.danger)
+            Spacer(Modifier.height(10.dp))
+            Text(stringResource(R.string.tabs_close_all_confirm_desc), style = MaterialTheme.typography.bodyMedium, color = colors.textPrimary)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.shortcut_cancel), color = colors.textSecondary) }
+                Spacer(Modifier.width(8.dp))
+                NoirGlassPrimaryButton(onClick = onConfirm, containerColor = colors.danger, height = 48.dp) {
+                    Text(stringResource(R.string.tab_close_all))
+                }
+            }
+        }
+    }
+}
+
