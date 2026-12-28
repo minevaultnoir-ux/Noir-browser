@@ -6,9 +6,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
-import com.example.data.BrowserPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -32,76 +30,101 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `home screen defaults to English, renders capsule bar, switches language in Settings, and navigates`() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    fun `home screen renders liquid bar, round language button, search overlay, menu grid, and downloads`() {
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
-        composeRule.onNodeWithTag("home_search_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("bottom_capsule_bar").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_back").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_home").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_pages").assertIsDisplayed()
-        composeRule.onNodeWithTag("nav_more").assertIsDisplayed()
+
+        // Single floating Liquid Glass bar: Home | Search | Tab | Menu
+        composeRule.onNodeWithTag("nav_home_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_search_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_pages_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav_more_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("language_switch_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("home_space_chip").assertIsDisplayed()
 
         assertTrue(
             "Expected English display name on default launch",
             composeRule.onAllNodesWithText("Noir Browser").fetchSemanticsNodes().isNotEmpty()
         )
+
+        // Small round liquid language button switches whole app EN -> BN -> EN
+        composeRule.onNodeWithTag("language_switch_button").performClick()
+        composeRule.waitForIdle()
         assertTrue(
-            "Expected English search prompt on default launch",
-            composeRule.onAllNodesWithText("Type here to search").fetchSemanticsNodes().isNotEmpty()
-        )
-        assertTrue(
-            "Expected English bottom bar label 'Open pages'",
-            composeRule.onAllNodesWithText("Open pages").fetchSemanticsNodes().isNotEmpty()
-        )
-
-        // Open Pages empty state
-        composeRule.onNodeWithTag("nav_pages").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("open_pages_screen").assertIsDisplayed()
-
-        // Return Home via bottom capsule bar
-        composeRule.onNodeWithTag("nav_home").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("home_screen").assertIsDisplayed()
-
-        // Open More menu and verify Desktop site switch is present
-        composeRule.onNodeWithTag("nav_more").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("more_menu_sheet").assertIsDisplayed()
-        composeRule.onNodeWithTag("more_desktop_switch").assertIsDisplayed()
-
-        // Open Settings -> switch English -> Bangla and verify persistence
-        composeRule.onNodeWithTag("more_settings").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_lang_bn").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals("bn", BrowserPreferences(context).state.value.language)
-        assertTrue(
-            "Expected Bangla display name after switching language in Settings",
+            "Expected Bangla display name after tap",
             composeRule.onAllNodesWithText("নোয়ার ব্রাউজার").fetchSemanticsNodes().isNotEmpty()
         )
-
-        // Switch back Bangla -> English and verify persistence
-        composeRule.onNodeWithTag("settings_lang_en").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        assertEquals("en", BrowserPreferences(context).state.value.language)
         assertTrue(
-            "Expected English display name after switching back in Settings",
+            "Expected EN toggle label while in Bangla mode",
+            composeRule.onAllNodesWithText("EN").fetchSemanticsNodes().isNotEmpty()
+        )
+        composeRule.onNodeWithTag("language_switch_button").performClick()
+        composeRule.waitForIdle()
+        assertTrue(
+            "Expected English display name after second tap",
             composeRule.onAllNodesWithText("Noir Browser").fetchSemanticsNodes().isNotEmpty()
         )
+        assertTrue(
+            "Expected বাং toggle label while in English mode",
+            composeRule.onAllNodesWithText("বাং").fetchSemanticsNodes().isNotEmpty()
+        )
 
-        // Close Settings via Back, then open Downloads sheet safely
+        // Search overlay rises cleanly and closes on Back
+        composeRule.onNodeWithTag("nav_search_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("search_overlay_input").assertIsDisplayed()
         composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("nav_more").performClick()
+
+        // Tabs screen shows Private button & Space switcher chip
+        composeRule.onNodeWithTag("nav_pages_button").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("more_downloads").performScrollTo().performClick()
+        composeRule.onNodeWithTag("tabs_space_switcher_chip").assertIsDisplayed()
+        composeRule.onNodeWithTag("tabs_private_button").assertIsDisplayed()
+
+        // More menu icon grid -> Downloads full screen
+        composeRule.onNodeWithTag("nav_more_button").performClick()
         composeRule.waitForIdle()
-        assertTrue(
-            "Expected Downloads title visible",
-            composeRule.onAllNodesWithText("Downloads").fetchSemanticsNodes().isNotEmpty()
-        )
+        composeRule.onNodeWithTag("more_menu_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("menu_downloads").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("downloads_tab_active").assertIsDisplayed()
+        composeRule.onNodeWithTag("downloads_tab_completed").assertIsDisplayed()
+    }
+
+    @org.junit.Before
+    fun resetPrefs() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("poth_browser_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+    }
+
+    @Test
+    fun `spaces sheet and settings search work cleanly`() {
+        composeRule.waitForIdle()
+
+        // Open Spaces sheet from Home chip
+        composeRule.onNodeWithTag("home_space_chip").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("spaces_sheet").assertIsDisplayed()
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+
+        // Open More menu -> Usage Stats sheet
+        composeRule.onNodeWithTag("nav_more_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("menu_usage").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("usage_stats_sheet").assertIsDisplayed()
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+
+        // Open More menu -> Settings sheet and confirm search input renders
+        composeRule.onNodeWithTag("nav_more_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("menu_settings").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_search_input").assertIsDisplayed()
+        composeRule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
     }
 }

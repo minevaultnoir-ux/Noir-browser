@@ -1,19 +1,19 @@
 package com.example.browser
 
 import android.annotation.SuppressLint
-import android.app.DownloadManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
-import android.os.Environment
+import android.os.Bundle
 import android.os.Message
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.GeolocationPermissions
 import android.webkit.HttpAuthHandler
+import android.webkit.JavascriptInterface
 import android.webkit.MimeTypeMap
 import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
@@ -65,33 +65,52 @@ interface WebViewCallbacks {
     fun onPopupBlocked(tabId: String)
     fun onExternalAppRequest(tabId: String, scheme: String, rawUri: String, sourceDomain: String)
     fun onRendererCrashed(tabId: String, webView: WebView)
-    fun onDownloadStarted(fileName: String, url: String, downloadId: Long, mimeType: String)
-    fun onDownloadDuplicate()
-    fun onDownloadBlockedHttp()
-    fun onDownloadFailed()
+    fun onSafeBrowsingPrompt(tabId: String, url: String, threatType: Int, response: SafeBrowsingResponse?)
+    fun onPermissionPrompt(tabId: String, originHost: String, resources: Array<String>, request: PermissionRequest)
+    fun onDownloadRequested(
+        url: String,
+        userAgent: String?,
+        contentDisposition: String?,
+        mimeType: String?,
+        spaceId: String,
+        isPrivate: Boolean
+    )
+    fun onBlobDownloadRequested(
+        dataUri: String,
+        suggestedName: String,
+        mimeType: String,
+        spaceId: String
+    )
+    fun onAdBlocked(count: Long = 1L)
+    fun onEstimatedBytes(bytes: Long)
+    fun onFindMatches(tabId: String, activeOrdinal: Int, count: Int)
     fun onShowFullscreen(view: View, callback: WebChromeClient.CustomViewCallback)
     fun onHideFullscreen()
     fun onShowFileChooser(
         filePathCallback: ValueCallback<Array<Uri>>,
         params: WebChromeClient.FileChooserParams
     ): Boolean
-    fun isAdBlockEnabled(): Boolean
-    fun isDesktopSite(): Boolean
+    fun isAdBlockEnabledForHost(host: String?): Boolean
+    fun isDesktopSiteForHost(host: String?): Boolean
     fun isDataSaver(): Boolean
     fun isNightMode(): Boolean
+    fun textZoomPercent(): Int
+    fun getSitePermission(host: String, isCamera: Boolean): Boolean?
+    fun getInitialScrollY(tabId: String): Int
 }
 
 object SafeWebViewFactory {
 
+    // Desktop UA used ONLY when the user explicitly toggles Desktop site for a page.
+    // Never used to spoof Google sign-in restrictions.
     private const val DESKTOP_UA =
         "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
 
-    private const val DUPLICATE_DOWNLOAD_WINDOW_MS = 3_000L
+    private const val DUPLICATE_DOWNLOAD_WINDOW_MS = 2_500L
 
     private var defaultMobileUa: String? = null
     private val recentDownloads = ConcurrentHashMap<String, Long>()
 
-    // 1x1 transparent poster prevents black/grey square flicker before HTML5 video frames decode
     private val transparentPoster: Bitmap by lazy {
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
     }
@@ -99,7 +118,8 @@ object SafeWebViewFactory {
     fun applySettings(
         webView: WebView,
         desktopSite: Boolean,
-        dataSaver: Boolean
+        dataSaver: Boolean,
+        textZoom: Int = 100
     ) {
         webView.settings.apply {
             if (defaultMobileUa == null) {
@@ -108,18 +128,160 @@ object SafeWebViewFactory {
             userAgentString = if (desktopSite) DESKTOP_UA else defaultMobileUa
             useWideViewPort = true
             loadWithOverviewMode = true
-            textZoom = if (desktopSite) 90 else 100
+            this.textZoom = if (desktopSite) (textZoom * 0.9f).toInt().coerceIn(70, 150) else textZoom.coerceIn(70, 160)
             loadsImagesAutomatically = !dataSaver
             blockNetworkImage = dataSaver
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    fun injectDesktopViewport(webView: WebView) {
+        val js = """
+            (function() {
+              try {
+                var vp = document.querySelector('meta[name="viewport"]');
+                if (!vp) {
+                  vp = document.createElement('meta');
+                  vp.name = 'viewport';
+                  document.head.appendChild(vp);
+                }
+                vp.setAttribute('content', 'width=1280, initial-scale=0.35, user-scalable=yes');
+              } catch (e) {}
+            })();
+        """.trimIndent()
+        runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    /**
+     * Safely opens a saved offline .mht archive strictly inside filesDir/offline_pages/.
+     * Keeps allowFileAccessFromFileURLs and allowUniversalAccessFromFileURLs disabled.
+     */
+    fun loadOfflineArchive(context: Context, webView: WebView, archiveFile: java.io.File): Boolean {
+        val offlineRoot = runCatching { java.io.File(context.filesDir, "offline_pages").canonicalPath }.getOrNull() ?: return false
+        val targetPath = runCatching { archiveFile.canonicalPath }.getOrNull() ?: return false
+        val normalizedPrefix = if (offlineRoot.endsWith(java.io.File.separator)) offlineRoot else offlineRoot + java.io.File.separator
+        if (!targetPath.startsWith(normalizedPrefix) || !archiveFile.exists()) return false
+        webView.settings.allowFileAccess = true
+        webView.loadUrl("file://$targetPath")
+        return true
+    }
+
+    fun injectBlobDownloadHook(webView: WebView) {
+        val js = """
+            (function() {
+              if (window.__noirBlobHooked) return;
+              window.__noirBlobHooked = true;
+              document.addEventListener('click', function(e) {
+                var a = e.target && e.target.closest ? e.target.closest('a[href^="blob:"]') : null;
+                if (!a) return;
+                var href = a.getAttribute('href');
+                var name = a.getAttribute('download') || 'download';
+                e.preventDefault();
+                fetch(href).then(function(r){ return r.blob(); }).then(function(blob){
+                  var reader = new FileReader();
+                  reader.onloadend = function() {
+                    if (window.NoirBlobBridge) {
+                      window.NoirBlobBridge.saveBlob(reader.result, name, blob.type || '');
+                    }
+                  };
+                  reader.readAsDataURL(blob);
+                }).catch(function(){});
+              }, true);
+            })();
+        """.trimIndent()
+        runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    fun injectAdCosmeticCleanup(webView: WebView) {
+        val js = """
+            (function() {
+              try {
+                if (document.getElementById('__noir_ad_css')) return;
+                var s = document.createElement('style');
+                s.id = '__noir_ad_css';
+                s.textContent = 'ins.adsbygoogle, iframe[src*="doubleclick"], iframe[src*="googlesyndication"], div[id^="google_ads_"], .ad-banner, .adsbygoogle, [data-ad-slot] { display:none !important; }';
+                (document.head || document.documentElement).appendChild(s);
+              } catch(e) {}
+            })();
+        """.trimIndent()
+        runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    // ---- Media helpers for background notification & fullscreen double-tap seek ----
+
+    fun queryActiveMediaState(webView: WebView, onResult: (isPlaying: Boolean, title: String) -> Unit) {
+        val js = """
+            (function() {
+              var els = document.querySelectorAll('video,audio');
+              for (var i = 0; i < els.length; i++) {
+                if (!els[i].paused && !els[i].ended && els[i].readyState > 1) {
+                  return 'PLAYING|' + (document.title || '');
+                }
+              }
+              return 'IDLE|' + (document.title || '');
+            })();
+        """.trimIndent()
+        runCatching {
+            webView.evaluateJavascript(js) { raw ->
+                val decoded = runCatching {
+                    if (raw.isNullOrBlank() || raw == "null") ""
+                    else org.json.JSONTokener(raw).nextValue() as? String ?: raw.trim('"')
+                }.getOrDefault(raw?.trim('"').orEmpty())
+                val playing = decoded.startsWith("PLAYING|")
+                val title = decoded.substringAfter('|', "")
+                onResult(playing, title)
+            }
+        }
+    }
+
+    fun toggleMediaPlayPause(webView: WebView) {
+        val js = """
+            (function(){
+              var els = document.querySelectorAll('video,audio');
+              for (var i = 0; i < els.length; i++) {
+                var el = els[i];
+                if (!el.paused) { el.pause(); return 'paused'; }
+              }
+              for (var j = 0; j < els.length; j++) {
+                var el2 = els[j];
+                if (el2.src || el2.currentSrc) { el2.play().catch(function(){}); return 'playing'; }
+              }
+              return 'none';
+            })();
+        """.trimIndent()
+        runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    fun pauseAllMedia(webView: WebView) {
+        val js = """
+            (function(){
+              document.querySelectorAll('video,audio').forEach(function(el){
+                try { el.pause(); } catch(e){}
+              });
+            })();
+        """.trimIndent()
+        runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    fun seekActiveVideoBy(webView: WebView, deltaSeconds: Int) {
+        val js = """
+            (function(){
+              var v = document.querySelector('video');
+              if (v && isFinite(v.duration || 0)) {
+                v.currentTime = Math.max(0, Math.min((v.duration || v.currentTime + 60), v.currentTime + ($deltaSeconds)));
+              }
+            })();
+        """.trimIndent()
+        runCatching { webView.evaluateJavascript(js, null) }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
     fun create(
         context: Context,
         tabId: String,
         initialUrl: String,
+        spaceId: String,
         isPrivate: Boolean,
+        savedState: Bundle?,
         callbacks: WebViewCallbacks
     ): WebView {
         val webView = object : WebView(context) {
@@ -129,7 +291,6 @@ object SafeWebViewFactory {
             }
         }.apply {
             setBackgroundColor(if (callbacks.isNightMode()) Color.parseColor("#14171A") else Color.WHITE)
-            // Explicitly use hardware layer for smooth scrolling and YouTube HTML5 video playback
             setLayerType(View.LAYER_TYPE_HARDWARE, null)
             isFocusable = true
             isFocusableInTouchMode = true
@@ -138,16 +299,19 @@ object SafeWebViewFactory {
             isHorizontalScrollBarEnabled = false
         }
 
-        // Security baseline: NO JavaScript interfaces ever added.
+        // Apply real multi-profile separation via androidx.webkit ProfileStore when supported.
+        // Never mixes cookies/logins between Project Spaces or Private tabs.
+        ProfileManager.applyProfile(webView, spaceId, isPrivate)
+
         webView.settings.apply {
             javaScriptEnabled = true
-            // Keep DOM storage ON so YouTube, News, and modern web apps never render blank screens.
-            // Private sessions clear WebStorage, cookies, and cache when closed.
             domStorageEnabled = true
             databaseEnabled = false
             setGeolocationEnabled(false)
             @Suppress("DEPRECATION")
             saveFormData = false
+            @Suppress("DEPRECATION")
+            savePassword = false
 
             allowFileAccess = false
             allowContentAccess = false
@@ -164,7 +328,6 @@ object SafeWebViewFactory {
             builtInZoomControls = true
             displayZoomControls = false
 
-            // Needed for reliable YouTube and HTML5 video transitions and autoplay after tap
             mediaPlaybackRequiresUserGesture = false
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -174,108 +337,100 @@ object SafeWebViewFactory {
             cacheMode = if (isPrivate) WebSettings.LOAD_NO_CACHE else WebSettings.LOAD_DEFAULT
         }
 
+        val initialHost = UrlUtils.extractHost(initialUrl)
         applySettings(
             webView = webView,
-            desktopSite = callbacks.isDesktopSite(),
-            dataSaver = callbacks.isDataSaver()
+            desktopSite = callbacks.isDesktopSiteForHost(initialHost),
+            dataSaver = callbacks.isDataSaver(),
+            textZoom = callbacks.textZoomPercent()
         )
 
-        CookieManager.getInstance().apply {
-            setAcceptCookie(!isPrivate)
-            setAcceptThirdPartyCookies(webView, false)
+        // Ensure cookies stay enabled on normal spaces (never wiped!).
+        // On private tabs, cookies stay inside the isolated private profile only if multi-profile works.
+        val cm = ProfileManager.cookieManagerFor(spaceId, isPrivate)
+        cm.setAcceptCookie(if (isPrivate) ProfileManager.isMultiProfileSupported() else true)
+        cm.setAcceptThirdPartyCookies(webView, false)
+
+        // Scoped bridge ONLY for user-clicked blob: downloads (size-capped inside handler)
+        webView.addJavascriptInterface(
+            object {
+                @JavascriptInterface
+                fun saveBlob(dataUri: String?, fileName: String?, mimeType: String?) {
+                    if (dataUri.isNullOrBlank() || dataUri.length > 20_000_000) return
+                    if (!dataUri.startsWith("data:")) return
+                    callbacks.onBlobDownloadRequested(
+                        dataUri = dataUri,
+                        suggestedName = sanitizeDownloadName(fileName.orEmpty().ifBlank { "download" }),
+                        mimeType = mimeType.orEmpty(),
+                        spaceId = spaceId
+                    )
+                }
+            },
+            "NoirBlobBridge"
+        )
+
+        webView.setFindListener { activeMatchOrdinal, numberOfMatches, isDoneCounting ->
+            if (isDoneCounting) {
+                callbacks.onFindMatches(tabId, activeMatchOrdinal, numberOfMatches)
+            }
         }
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
-            handleDownload(
-                context = context,
-                url = url,
+            val cleanUrl = UrlUtils.stripControlChars(url.orEmpty()).trim()
+            if (cleanUrl.startsWith("blob:", ignoreCase = true)) {
+                val safeName = sanitizeDownloadName(URLUtil.guessFileName(cleanUrl, contentDisposition, mimeType))
+                val fetchJs = """
+                    (function(){
+                      fetch(${org.json.JSONObject.quote(cleanUrl)})
+                        .then(function(r){ return r.blob(); })
+                        .then(function(b){
+                          var fr = new FileReader();
+                          fr.onloadend = function(){
+                            if (window.NoirBlobBridge) window.NoirBlobBridge.saveBlob(fr.result, ${org.json.JSONObject.quote(safeName)}, b.type || '');
+                          };
+                          fr.readAsDataURL(b);
+                        }).catch(function(){});
+                    })();
+                """.trimIndent()
+                webView.evaluateJavascript(fetchJs, null)
+                return@setDownloadListener
+            }
+
+            val now = System.currentTimeMillis()
+            val last = recentDownloads[cleanUrl]
+            if (last != null && now - last < DUPLICATE_DOWNLOAD_WINDOW_MS) {
+                return@setDownloadListener
+            }
+            recentDownloads[cleanUrl] = now
+            if (recentDownloads.size > 60) {
+                recentDownloads.entries.removeIf { now - it.value > 60_000L }
+            }
+            callbacks.onDownloadRequested(
+                url = cleanUrl,
                 userAgent = userAgent,
                 contentDisposition = contentDisposition,
                 mimeType = mimeType,
-                isPrivate = isPrivate,
-                callbacks = callbacks
+                spaceId = spaceId,
+                isPrivate = isPrivate
             )
         }
 
-        webView.webViewClient = PothWebViewClient(context, tabId, webView, callbacks)
-        webView.webChromeClient = PothWebChromeClient(context, tabId, callbacks)
+        webView.webViewClient = NoirWebViewClient(context, tabId, webView, callbacks)
+        webView.webChromeClient = NoirWebChromeClient(context, tabId, callbacks)
 
-        if (UrlUtils.isSafeHttpUrl(initialUrl)) {
+        val restoredOk = if (savedState != null) {
+            runCatching { webView.restoreState(savedState) != null }.getOrDefault(false)
+        } else false
+
+        val isOfflineSentinel = initialUrl.startsWith("file://", ignoreCase = true)
+        if (!restoredOk && !isOfflineSentinel && UrlUtils.isSafeHttpUrl(initialUrl)) {
             webView.loadUrl(initialUrl)
         }
 
         return webView
     }
 
-    private fun handleDownload(
-        context: Context,
-        url: String?,
-        userAgent: String?,
-        contentDisposition: String?,
-        mimeType: String?,
-        isPrivate: Boolean,
-        callbacks: WebViewCallbacks
-    ) {
-        val cleanUrl = UrlUtils.stripControlChars(url.orEmpty()).trim()
-        if (!UrlUtils.isSafeHttpUrl(cleanUrl)) {
-            callbacks.onDownloadFailed()
-            return
-        }
-        val parsedUri = runCatching { Uri.parse(cleanUrl) }.getOrNull()
-        if (parsedUri?.scheme?.equals("https", ignoreCase = true) != true) {
-            callbacks.onDownloadBlockedHttp()
-            return
-        }
-
-        // Deduplicate rapid accidental double-taps on the same download link
-        val now = System.currentTimeMillis()
-        val last = recentDownloads[cleanUrl]
-        if (last != null && now - last < DUPLICATE_DOWNLOAD_WINDOW_MS) {
-            callbacks.onDownloadDuplicate()
-            return
-        }
-        recentDownloads[cleanUrl] = now
-        if (recentDownloads.size > 60) {
-            recentDownloads.entries.removeIf { now - it.value > 60_000L }
-        }
-
-        val guessed = URLUtil.guessFileName(cleanUrl, contentDisposition, mimeType)
-        val safeFileName = sanitizeDownloadName(guessed)
-        val resolvedMime = resolveMimeType(safeFileName, mimeType)
-
-        runCatching {
-            val request = DownloadManager.Request(parsedUri).apply {
-                if (resolvedMime.isNotBlank()) {
-                    setMimeType(resolvedMime)
-                }
-                if (!userAgent.isNullOrBlank()) {
-                    addRequestHeader("User-Agent", UrlUtils.stripControlChars(userAgent))
-                }
-                if (!isPrivate) {
-                    val cookies = CookieManager.getInstance().getCookie(cleanUrl)
-                    if (!cookies.isNullOrBlank()) {
-                        addRequestHeader("cookie", UrlUtils.stripControlChars(cookies))
-                    }
-                }
-                setTitle(safeFileName)
-                setDescription("Noir Browser")
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, safeFileName)
-                } else {
-                    setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, safeFileName)
-                }
-            }
-            val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-            val downloadId = dm.enqueue(request)
-            callbacks.onDownloadStarted(safeFileName, cleanUrl, downloadId, resolvedMime)
-        }.onFailure {
-            recentDownloads.remove(cleanUrl)
-            callbacks.onDownloadFailed()
-        }
-    }
-
-    private fun resolveMimeType(fileName: String, serverMime: String?): String {
+    fun resolveMimeType(fileName: String, serverMime: String?): String {
         val cleanMime = serverMime?.substringBefore(';')?.trim().orEmpty()
         if (cleanMime.isNotEmpty() && !cleanMime.equals("application/octet-stream", ignoreCase = true)) {
             return cleanMime
@@ -288,9 +443,6 @@ object SafeWebViewFactory {
         return cleanMime
     }
 
-    /**
-     * Sanitizes filename while preserving its file extension (e.g., .pdf, .jpg, .zip).
-     */
     internal fun sanitizeDownloadName(raw: String): String {
         val cleaned = UrlUtils.stripControlChars(raw)
             .replace("..", "_")
@@ -313,7 +465,7 @@ object SafeWebViewFactory {
     internal fun defaultVideoPosterBitmap(): Bitmap = transparentPoster
 }
 
-private class PothWebViewClient(
+private class NoirWebViewClient(
     private val context: Context,
     private val tabId: String,
     private val webView: WebView,
@@ -323,6 +475,7 @@ private class PothWebViewClient(
     @Volatile private var currentMainHost: String? = null
     @Volatile private var currentMainUrl: String? = null
     @Volatile private var mainFrameFailedUrl: String? = null
+    private var pendingScrollRestore: Boolean = true
 
     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
         val uri = request.url ?: return true
@@ -331,7 +484,15 @@ private class PothWebViewClient(
 
         if (UrlUtils.isBlockedInternalScheme(raw)) return true
         if (scheme == "http" || scheme == "https") {
-            return !UrlUtils.isSafeHttpUrl(raw)
+            if (!UrlUtils.isSafeHttpUrl(raw)) return true
+            // Block forced redirects to known ad networks on sub-navigation without user gesture
+            val host = UrlUtils.extractHost(raw)
+            if (!request.hasGesture() && callbacks.isAdBlockEnabledForHost(currentMainHost) && AdBlocker.isBlockedHost(host)) {
+                callbacks.onAdBlocked(1L)
+                callbacks.onPopupBlocked(tabId)
+                return true
+            }
+            return false
         }
         if (!request.isForMainFrame) return true
 
@@ -344,9 +505,13 @@ private class PothWebViewClient(
         view: WebView,
         request: WebResourceRequest
     ): WebResourceResponse? {
-        if (request.isForMainFrame || !callbacks.isAdBlockEnabled()) return null
+        if (request.isForMainFrame) {
+            callbacks.onEstimatedBytes(18_000L)
+            return null
+        }
         val reqUrl = request.url?.toString() ?: return null
-        if (AdBlocker.isBlocked(reqUrl, currentMainHost)) {
+        if (callbacks.isAdBlockEnabledForHost(currentMainHost) && AdBlocker.isBlocked(reqUrl, currentMainHost)) {
+            callbacks.onAdBlocked(1L)
             val path = request.url?.path?.lowercase(Locale.US).orEmpty()
             val mime = when {
                 path.endsWith(".js") -> "text/javascript"
@@ -356,6 +521,16 @@ private class PothWebViewClient(
             }
             return WebResourceResponse(mime, "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
+        // Lightweight per-resource estimate (since WebView doesn't expose raw socket byte counts)
+        val path = request.url?.path?.lowercase(Locale.US).orEmpty()
+        val est = when {
+            path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp") -> 48_000L
+            path.endsWith(".js") -> 24_000L
+            path.endsWith(".css") -> 12_000L
+            path.endsWith(".woff2") || path.endsWith(".ttf") -> 28_000L
+            else -> 6_000L
+        }
+        callbacks.onEstimatedBytes(est)
         return null
     }
 
@@ -365,6 +540,11 @@ private class PothWebViewClient(
             mainFrameFailedUrl = null
             currentMainUrl = url
             currentMainHost = UrlUtils.extractHost(url)
+            if (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) {
+                view.settings.allowFileAccess = false
+            }
+            val desktop = callbacks.isDesktopSiteForHost(currentMainHost)
+            SafeWebViewFactory.applySettings(view, desktop, callbacks.isDataSaver(), callbacks.textZoomPercent())
             callbacks.onErrorCleared(tabId)
             callbacks.onPageStarted(tabId, url)
         }
@@ -374,7 +554,6 @@ private class PothWebViewClient(
     override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
         super.doUpdateVisitedHistory(view, url, isReload)
         if (view == null || url.isNullOrBlank() || url.equals("about:blank", ignoreCase = true)) return
-        // Keeps YouTube / SPA address bar and Back/Forward states synced during pushState navigation
         if (UrlUtils.isSafeHttpUrl(url)) {
             currentMainUrl = url
             currentMainHost = UrlUtils.extractHost(url)
@@ -390,6 +569,22 @@ private class PothWebViewClient(
             currentMainUrl = finalUrl
             currentMainHost = UrlUtils.extractHost(finalUrl)
             val failed = mainFrameFailedUrl != null && mainFrameFailedUrl == finalUrl
+            if (!failed) {
+                SafeWebViewFactory.injectBlobDownloadHook(view)
+                if (callbacks.isAdBlockEnabledForHost(currentMainHost)) {
+                    SafeWebViewFactory.injectAdCosmeticCleanup(view)
+                }
+                if (callbacks.isDesktopSiteForHost(currentMainHost)) {
+                    SafeWebViewFactory.injectDesktopViewport(view)
+                }
+                if (pendingScrollRestore) {
+                    val savedY = callbacks.getInitialScrollY(tabId)
+                    if (savedY > 0) {
+                        view.postDelayed({ runCatching { view.scrollTo(0, savedY) } }, 180L)
+                    }
+                    pendingScrollRestore = false
+                }
+            }
             callbacks.onPageFinished(
                 tabId = tabId,
                 url = finalUrl,
@@ -407,7 +602,6 @@ private class PothWebViewClient(
     ) {
         if (!request.isForMainFrame) return
         val desc = error.description?.toString().orEmpty()
-        // Ignore harmless aborted requests caused by user tapping Stop or quick JS redirects
         if (desc.contains("ERR_ABORTED", ignoreCase = true)) return
 
         val failedUrl = request.url?.toString().orEmpty()
@@ -421,14 +615,7 @@ private class PothWebViewClient(
             else -> PageErrorKind.GENERAL
         }
 
-        callbacks.onPageError(
-            tabId,
-            PageErrorInfo(
-                url = failedUrl,
-                message = desc,
-                kind = kind
-            )
-        )
+        callbacks.onPageError(tabId, PageErrorInfo(url = failedUrl, message = desc, kind = kind))
     }
 
     override fun onReceivedHttpAuthRequest(
@@ -465,20 +652,9 @@ private class PothWebViewClient(
         threatType: Int,
         callback: SafeBrowsingResponse?
     ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            callback?.backToSafety(true)
-        }
+        // Wait for the user's explicit choice ("Go back" or "Continue") instead of auto-blocking.
         val failedUrl = request?.url?.toString() ?: view?.url.orEmpty()
-        mainFrameFailedUrl = failedUrl
-        callbacks.onPageError(
-            tabId,
-            PageErrorInfo(
-                url = failedUrl,
-                message = "Safe Browsing warning",
-                isSafeBrowsing = true,
-                kind = PageErrorKind.SAFE_BROWSING
-            )
-        )
+        callbacks.onSafeBrowsingPrompt(tabId, failedUrl, threatType, callback)
     }
 
     override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
@@ -487,7 +663,7 @@ private class PothWebViewClient(
     }
 }
 
-private class PothWebChromeClient(
+private class NoirWebChromeClient(
     private val context: Context,
     private val tabId: String,
     private val callbacks: WebViewCallbacks
@@ -506,8 +682,31 @@ private class PothWebChromeClient(
     }
 
     override fun onPermissionRequest(request: PermissionRequest?) {
-        // Security: never auto-grant camera, microphone, or DRM permissions
-        request?.deny()
+        val req = request ?: return
+        val resources = req.resources ?: run { req.deny(); return }
+        val wantsVideo = PermissionRequest.RESOURCE_VIDEO_CAPTURE in resources
+        val wantsAudio = PermissionRequest.RESOURCE_AUDIO_CAPTURE in resources
+        if (!wantsVideo && !wantsAudio) {
+            req.deny()
+            return
+        }
+        val host = req.origin?.host?.lowercase(Locale.US).orEmpty()
+        val camSetting = if (wantsVideo) callbacks.getSitePermission(host, isCamera = true) else true
+        val micSetting = if (wantsAudio) callbacks.getSitePermission(host, isCamera = false) else true
+        val hasOsCam = !wantsVideo || androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.CAMERA
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val hasOsMic = !wantsAudio || androidx.core.content.ContextCompat.checkSelfPermission(
+            context, android.Manifest.permission.RECORD_AUDIO
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+        if (camSetting == true && micSetting == true && hasOsCam && hasOsMic) {
+            req.grant(resources)
+        } else if (camSetting == false || micSetting == false) {
+            req.deny()
+        } else {
+            callbacks.onPermissionPrompt(tabId, host, resources, req)
+        }
     }
 
     override fun onGeolocationPermissionsShowPrompt(
@@ -533,12 +732,12 @@ private class PothWebChromeClient(
             if (!AdBlocker.isBlockedHost(UrlUtils.extractHost(hitExtra))) {
                 view.loadUrl(hitExtra)
             } else {
+                callbacks.onAdBlocked(1L)
                 callbacks.onPopupBlocked(tabId)
             }
             return false
         }
 
-        // Handle JS window.open() / target="_blank" safely via WebViewTransport
         val transport = resultMsg?.obj as? WebView.WebViewTransport ?: run {
             callbacks.onPopupBlocked(tabId)
             return false
@@ -572,6 +771,7 @@ private class PothWebChromeClient(
                             sourceDomain
                         )
                     } else {
+                        callbacks.onAdBlocked(1L)
                         callbacks.onPopupBlocked(tabId)
                     }
                     destroyOnce()
@@ -580,7 +780,6 @@ private class PothWebChromeClient(
             }
             transport.webView = interceptor
             resultMsg.sendToTarget()
-            // Safety cleanup in case target never triggers navigation
             interceptor.postDelayed(destroyOnce, 5_000L)
             true
         }.getOrElse {

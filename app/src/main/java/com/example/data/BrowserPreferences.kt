@@ -24,7 +24,14 @@ data class BrowserPrefs(
     val adBlockEnabled: Boolean = true,
     val dataSaverEnabled: Boolean = false,
     val appLockEnabled: Boolean = false,
-    val searchEngine: SearchEngine = SearchEngine.GOOGLE
+    val searchEngine: SearchEngine = SearchEngine.GOOGLE,
+    val textZoom: Int = 100,
+    val activeSpaceId: String = DownloadEntity.DEFAULT_SPACE_ID,
+    val activeTabId: String? = null,
+    val lastScreen: String = "HOME",
+    val lastSearchDraft: String = "",
+    val wallpaperPath: String = "",
+    val adBlockUpdatedAt: Long = 0L
 )
 
 class BrowserPreferences(context: Context) {
@@ -41,7 +48,15 @@ class BrowserPreferences(context: Context) {
         adBlockEnabled = prefs.getBoolean(KEY_AD_BLOCK, true),
         dataSaverEnabled = prefs.getBoolean(KEY_DATA_SAVER, false),
         appLockEnabled = prefs.getBoolean(KEY_APP_LOCK, false),
-        searchEngine = SearchEngine.fromKey(prefs.getString(KEY_SEARCH_ENGINE, "google"))
+        searchEngine = SearchEngine.fromKey(prefs.getString(KEY_SEARCH_ENGINE, "google")),
+        textZoom = prefs.getInt(KEY_TEXT_ZOOM, 100).coerceIn(70, 160),
+        activeSpaceId = prefs.getString(KEY_ACTIVE_SPACE, DownloadEntity.DEFAULT_SPACE_ID)
+            ?.ifBlank { DownloadEntity.DEFAULT_SPACE_ID } ?: DownloadEntity.DEFAULT_SPACE_ID,
+        activeTabId = prefs.getString(KEY_ACTIVE_TAB, null)?.ifBlank { null },
+        lastScreen = prefs.getString(KEY_LAST_SCREEN, "HOME") ?: "HOME",
+        lastSearchDraft = prefs.getString(KEY_SEARCH_DRAFT, "").orEmpty(),
+        wallpaperPath = prefs.getString(KEY_WALLPAPER_PATH, "").orEmpty(),
+        adBlockUpdatedAt = prefs.getLong(KEY_ADBLOCK_UPDATED, 0L)
     )
 
     fun setLanguage(lang: String) {
@@ -80,6 +95,42 @@ class BrowserPreferences(context: Context) {
         _state.value = _state.value.copy(searchEngine = engine)
     }
 
+    fun setTextZoom(zoom: Int) {
+        val clamped = zoom.coerceIn(70, 160)
+        prefs.edit().putInt(KEY_TEXT_ZOOM, clamped).apply()
+        _state.value = _state.value.copy(textZoom = clamped)
+    }
+
+    fun setActiveSpaceId(spaceId: String) {
+        val clean = spaceId.ifBlank { DownloadEntity.DEFAULT_SPACE_ID }
+        prefs.edit().putString(KEY_ACTIVE_SPACE, clean).apply()
+        _state.value = _state.value.copy(activeSpaceId = clean)
+    }
+
+    fun saveSessionPointers(activeTabId: String?, lastScreen: String) {
+        prefs.edit()
+            .putString(KEY_ACTIVE_TAB, activeTabId.orEmpty())
+            .putString(KEY_LAST_SCREEN, lastScreen)
+            .apply()
+        _state.value = _state.value.copy(activeTabId = activeTabId, lastScreen = lastScreen)
+    }
+
+    fun setSearchDraft(draft: String) {
+        val safe = draft.take(512)
+        prefs.edit().putString(KEY_SEARCH_DRAFT, safe).apply()
+        _state.value = _state.value.copy(lastSearchDraft = safe)
+    }
+
+    fun setWallpaperPath(path: String) {
+        prefs.edit().putString(KEY_WALLPAPER_PATH, path).apply()
+        _state.value = _state.value.copy(wallpaperPath = path)
+    }
+
+    fun setAdBlockUpdatedAt(timestamp: Long) {
+        prefs.edit().putLong(KEY_ADBLOCK_UPDATED, timestamp).apply()
+        _state.value = _state.value.copy(adBlockUpdatedAt = timestamp)
+    }
+
     companion object {
         const val DEFAULT_LANGUAGE = "en"
         private const val PREFS_NAME = "poth_browser_prefs"
@@ -90,5 +141,12 @@ class BrowserPreferences(context: Context) {
         private const val KEY_DATA_SAVER = "data_saver"
         private const val KEY_APP_LOCK = "app_lock"
         private const val KEY_SEARCH_ENGINE = "search_engine"
+        private const val KEY_TEXT_ZOOM = "text_zoom"
+        private const val KEY_ACTIVE_SPACE = "active_space_id"
+        private const val KEY_ACTIVE_TAB = "active_tab_id"
+        private const val KEY_LAST_SCREEN = "last_screen"
+        private const val KEY_SEARCH_DRAFT = "search_draft"
+        private const val KEY_WALLPAPER_PATH = "wallpaper_path"
+        private const val KEY_ADBLOCK_UPDATED = "adblock_updated_at"
     }
 }

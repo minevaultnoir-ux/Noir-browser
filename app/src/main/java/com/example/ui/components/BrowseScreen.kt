@@ -1,22 +1,28 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Context
+import android.media.AudioManager
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,41 +30,43 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.VolumeOff
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.outlined.BrightnessMedium
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.ErrorOutline
-import androidx.compose.material.icons.rounded.GppBad
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Lock
-import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.WifiOff
+import androidx.compose.material.icons.rounded.Forward10
+import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -68,623 +76,581 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
-import com.example.browser.PageErrorInfo
 import com.example.browser.PageErrorKind
+import com.example.browser.SafeWebViewFactory
 import com.example.data.UrlUtils
 import com.example.ui.state.BrowserTab
+import com.example.ui.state.FindInPageState
+import com.example.ui.state.SplitScreenState
 import com.example.ui.theme.NoirGlassCapsule
-import com.example.ui.theme.NoirGlassIconButton
 import com.example.ui.theme.NoirGlassPrimaryButton
 import com.example.ui.theme.NoirGlassTier
 import com.example.ui.theme.PothTheme
 import com.example.ui.theme.noirGlassSurface
 import kotlinx.coroutines.delay
 
-private data class ActiveMediaState(
-    val present: Boolean = false,
-    val playing: Boolean = false,
-    val muted: Boolean = false
-)
-
 /**
- * Web page screen with unified NOIR Liquid Glass Address Bar, optional floating glass
- * Tab Capsule Strip (when 2+ tabs exist), and live HTML5 Media Glass Bar — all positioned
- * cleanly ABOVE the WebView so nothing ever obscures webpage content.
+ * Full-bleed WebView browsing view with:
+ * - NO duplicate top search/address bar (single floating bottom Liquid bar handles navigation & search!)
+ * - Thin top progress bar while loading
+ * - Split Screen (2 tabs top/bottom, draggable divider, swap button, 1-tap exit)
+ * - Find in page compact bar
+ * - Offline / Error auto-retry view
+ * - Bottom clearance so page buttons are not permanently hidden behind the floating Liquid bar
  */
 @Composable
 fun BrowseScreen(
-    tab: BrowserTab,
-    allTabs: List<BrowserTab> = listOf(tab),
-    barsVisible: Boolean,
-    obtainWebView: (tabId: String, url: String, isPrivate: Boolean) -> WebView,
-    peekWebView: (tabId: String) -> WebView? = { null },
-    onSelectTab: (String) -> Unit = {},
-    onCloseTab: (String) -> Unit = {},
-    onAddressTap: () -> Unit,
-    onForward: () -> Unit,
-    onReloadOrStop: () -> Unit,
-    onRetry: () -> Unit,
-    onReloadCrashed: () -> Unit,
-    onOpenExternal: (String) -> Unit,
+    tab: BrowserTab?,
+    splitScreen: SplitScreenState?,
+    allTabs: List<BrowserTab>,
+    findInPage: FindInPageState,
+    bottomInsetDp: Int,
+    provideWebView: (BrowserTab) -> WebView,
+    onRetry: (String) -> Unit,
+    onFindQueryChange: (String) -> Unit,
+    onFindNext: () -> Unit,
+    onFindPrev: () -> Unit,
+    onCloseFind: () -> Unit,
+    onSplitRatioChange: (Float) -> Unit,
+    onSplitSwap: () -> Unit,
+    onSplitExit: () -> Unit,
+    onSplitSelectPane: (Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = PothTheme.colors
-    val hasSecurityError = tab.error?.isSslError == true || tab.error?.isSafeBrowsing == true
-    val isSecure = UrlUtils.isSecureUrl(tab.url) && !hasSecurityError
-
-    var mediaState by remember(tab.id, tab.url) { mutableStateOf(ActiveMediaState()) }
-    var mediaDismissed by remember(tab.id, tab.url) { mutableStateOf(false) }
-
-    // Lightweight read-only HTML5 media detection for the conditional Liquid Glass Media Bar
-    LaunchedEffect(tab.id, tab.url, tab.isLoading, tab.crashed) {
-        if (tab.crashed || tab.error != null || !UrlUtils.isSafeHttpUrl(tab.url)) {
-            mediaState = ActiveMediaState()
-            return@LaunchedEffect
-        }
-        val script = """
-            (function(){
-                var els = document.querySelectorAll('video, audio');
-                for (var i = 0; i < els.length; i++) {
-                    var el = els[i];
-                    if (!el.paused || (el.currentTime > 0 && !el.ended)) {
-                        return (el.paused ? 'paused' : 'playing') + ':' + (el.muted ? '1' : '0');
-                    }
-                }
-                return 'none';
-            })();
-        """.trimIndent()
-        while (true) {
-            val wv = peekWebView(tab.id)
-            if (wv != null && !tab.isLoading) {
-                runCatching {
-                    wv.evaluateJavascript(script) { raw ->
-                        val value = raw?.trim('"') ?: "none"
-                        mediaState = when {
-                            value.startsWith("playing:") -> ActiveMediaState(true, true, value.endsWith(":1"))
-                            value.startsWith("paused:") -> ActiveMediaState(true, false, value.endsWith(":1"))
-                            else -> ActiveMediaState()
-                        }
-                    }
-                }
-            }
-            delay(2500L)
-        }
-    }
-
-    fun toggleMediaPlay() {
-        val wv = peekWebView(tab.id) ?: return
-        val js = """
-            (function(){
-                var els = document.querySelectorAll('video, audio');
-                for (var i = 0; i < els.length; i++) {
-                    var el = els[i];
-                    if (!el.paused || (el.currentTime > 0 && !el.ended)) {
-                        if (el.paused) { el.play(); return 'playing:' + (el.muted ? '1' : '0'); }
-                        else { el.pause(); return 'paused:' + (el.muted ? '1' : '0'); }
-                    }
-                }
-                return 'none';
-            })();
-        """.trimIndent()
-        runCatching {
-            wv.evaluateJavascript(js) { raw ->
-                val value = raw?.trim('"') ?: "none"
-                mediaState = when {
-                    value.startsWith("playing:") -> ActiveMediaState(true, true, value.endsWith(":1"))
-                    value.startsWith("paused:") -> ActiveMediaState(true, false, value.endsWith(":1"))
-                    else -> mediaState
-                }
-            }
-        }
-    }
-
-    fun toggleMediaMute() {
-        val wv = peekWebView(tab.id) ?: return
-        val js = """
-            (function(){
-                var els = document.querySelectorAll('video, audio');
-                for (var i = 0; i < els.length; i++) {
-                    var el = els[i];
-                    if (!el.paused || (el.currentTime > 0 && !el.ended)) {
-                        el.muted = !el.muted;
-                        return (el.paused ? 'paused' : 'playing') + ':' + (el.muted ? '1' : '0');
-                    }
-                }
-                return 'none';
-            })();
-        """.trimIndent()
-        runCatching {
-            wv.evaluateJavascript(js) { raw ->
-                val value = raw?.trim('"') ?: "none"
-                mediaState = when {
-                    value.startsWith("playing:") -> ActiveMediaState(true, true, value.endsWith(":1"))
-                    value.startsWith("paused:") -> ActiveMediaState(true, false, value.endsWith(":1"))
-                    else -> mediaState
-                }
-            }
-        }
-    }
 
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(if (tab.isPrivate) colors.privateBg else colors.bg)
+            .background(colors.bg)
             .statusBarsPadding()
-            .testTag("browse_screen")
     ) {
-        // Slim Liquid Glass Address Bar + Toolbar Capsules + optional Tab Capsule Strip
-        AnimatedVisibility(
-            visible = barsVisible || tab.isLoading || tab.error != null || tab.crashed,
-            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(if (tab.isPrivate) colors.privateBg else colors.bg)
-                    .padding(top = 6.dp, bottom = 4.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 10.dp)
-                ) {
-                    // Safari-inspired unified Liquid Glass Address Capsule (centered domain + integrated reload)
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                            .noirGlassSurface(
-                                tier = if (tab.isPrivate) NoirGlassTier.PRIVATE else NoirGlassTier.BAR,
-                                shape = RoundedCornerShape(999.dp),
-                                borderOverride = if (hasSecurityError) colors.danger else null,
-                                elevationOverride = 6.dp
-                            )
-                            .clickable(onClick = onAddressTap)
-                            .testTag("address_bar")
-                    ) {
-                        // Centered lock + domain
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier
-                                .align(Alignment.Center)
-                                .padding(horizontal = 52.dp)
-                        ) {
-                            if (tab.isPrivate) {
-                                Icon(
-                                    imageVector = Icons.Rounded.VisibilityOff,
-                                    contentDescription = stringResource(R.string.pages_private_label),
-                                    tint = colors.privateInk,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                            }
-                            Icon(
-                                imageVector = if (isSecure) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
-                                contentDescription = stringResource(
-                                    if (isSecure) R.string.cd_secure_lock else R.string.cd_insecure_lock
-                                ),
-                                tint = if (isSecure) colors.accent else colors.danger,
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = UrlUtils.displayDomain(tab.url),
-                                style = MaterialTheme.typography.titleSmall.copy(
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium
-                                ),
-                                color = colors.textPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Integrated trailing Reload / Stop icon (48dp touch target)
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .clickable(onClick = onReloadOrStop)
-                                .testTag("address_reload_button")
-                        ) {
-                            Icon(
-                                imageVector = if (tab.isLoading) Icons.Rounded.Close else Icons.Rounded.Refresh,
-                                contentDescription = stringResource(
-                                    if (tab.isLoading) R.string.cd_stop_loading else R.string.cd_reload_page
-                                ),
-                                tint = colors.textPrimary.copy(alpha = 0.82f),
-                                modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-
-                    // Contextual Forward glass capsule (only shown when forward history exists)
-                    if (tab.canGoForward) {
-                        NoirGlassIconButton(
-                            icon = Icons.AutoMirrored.Rounded.ArrowForward,
-                            contentDescription = stringResource(R.string.cd_forward_page),
-                            onClick = onForward,
-                            tier = if (tab.isPrivate) NoirGlassTier.PRIVATE else NoirGlassTier.BAR,
-                            visualSize = 42.dp,
-                            iconSize = 20.dp,
-                            testTag = "address_forward_button"
-                        )
-                    }
-                }
-
-                // Individual floating glass tab capsules when 2+ tabs are open
-                AnimatedVisibility(
-                    visible = allTabs.size >= 2,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut()
-                ) {
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                            .testTag("glass_tab_strip")
-                    ) {
-                        allTabs.forEach { t ->
-                            val isCurrent = t.id == tab.id
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .height(38.dp)
-                                    .widthIn(min = 96.dp, max = 180.dp)
-                                    .noirGlassSurface(
-                                        tier = when {
-                                            t.isPrivate -> NoirGlassTier.PRIVATE
-                                            isCurrent -> NoirGlassTier.ACCENT
-                                            else -> NoirGlassTier.CARD
-                                        },
-                                        shape = RoundedCornerShape(999.dp),
-                                        elevationOverride = if (isCurrent) 4.dp else 2.dp
-                                    )
-                                    .clickable { onSelectTab(t.id) }
-                                    .padding(start = 11.dp, end = 4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (t.isPrivate) Icons.Rounded.VisibilityOff else Icons.Rounded.Public,
-                                    contentDescription = null,
-                                    tint = when {
-                                        t.isPrivate -> colors.privateInk
-                                        isCurrent -> colors.accent
-                                        else -> colors.textSecondary
-                                    },
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(
-                                    text = t.title.ifBlank { UrlUtils.displayDomain(t.url) },
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontSize = 12.5.sp,
-                                        fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium
-                                    ),
-                                    color = if (isCurrent && !t.isPrivate) colors.accent else colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                Spacer(modifier = Modifier.width(2.dp))
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .clickable { onCloseTab(t.id) }
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Close,
-                                        contentDescription = stringResource(R.string.cd_close_tab),
-                                        tint = colors.textSecondary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Conditional Liquid Glass Media Bar (real HTML5 video/audio control above the page)
-        AnimatedVisibility(
-            visible = mediaState.present && !mediaDismissed && !tab.crashed && tab.error == null,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-                    .noirGlassSurface(tier = NoirGlassTier.ACCENT, shape = RoundedCornerShape(999.dp), elevationOverride = 4.dp)
-                    .padding(start = 14.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
-                    .testTag("media_glass_bar")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.GraphicEq,
-                    contentDescription = null,
-                    tint = colors.accent,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(
-                        if (mediaState.playing) R.string.media_now_playing else R.string.media_paused
-                    ),
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold),
-                    color = colors.accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                NoirGlassIconButton(
-                    icon = if (mediaState.playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                    contentDescription = stringResource(
-                        if (mediaState.playing) R.string.cd_media_pause else R.string.cd_media_play
-                    ),
-                    onClick = { toggleMediaPlay() },
-                    tier = NoirGlassTier.BAR,
-                    tint = colors.accent,
-                    visualSize = 36.dp,
-                    iconSize = 18.dp,
-                    testTag = "media_play_pause"
-                )
-                NoirGlassIconButton(
-                    icon = if (mediaState.muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
-                    contentDescription = stringResource(
-                        if (mediaState.muted) R.string.cd_media_unmute else R.string.cd_media_mute
-                    ),
-                    onClick = { toggleMediaMute() },
-                    tier = NoirGlassTier.BAR,
-                    visualSize = 36.dp,
-                    iconSize = 18.dp,
-                    testTag = "media_mute_toggle"
-                )
-                NoirGlassIconButton(
-                    icon = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.cd_media_dismiss),
-                    onClick = { mediaDismissed = true },
-                    tier = NoirGlassTier.BAR,
-                    tint = colors.textSecondary,
-                    visualSize = 34.dp,
-                    iconSize = 16.dp
-                )
-            }
-        }
-
-        // Thin luminous loading progress bar
-        if (tab.isLoading || tab.progress in 1..99) {
-            LinearProgressIndicator(
-                progress = { (tab.progress.coerceIn(5, 100)) / 100f },
-                color = if (tab.isPrivate) colors.privateInk else colors.accent,
-                trackColor = if (tab.isPrivate) colors.privateBg else colors.accentSoft,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .testTag("page_progress_bar")
+        // Find in page slim glass bar
+        AnimatedVisibility(visible = findInPage.visible) {
+            FindInPageBar(
+                state = findInPage,
+                onQueryChange = onFindQueryChange,
+                onNext = onFindNext,
+                onPrev = onFindPrev,
+                onClose = onCloseFind
             )
         }
 
-        // Actual WebView container — zero floating UI on top of it
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            if (!tab.crashed) {
-                AndroidView(
-                    factory = { ctx ->
-                        FrameLayout(ctx).apply {
-                            val wv = obtainWebView(tab.id, tab.url, tab.isPrivate)
-                            (wv.parent as? ViewGroup)?.removeView(wv)
-                            addView(
-                                wv,
-                                ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                            tag = tab.id
-                        }
-                    },
-                    update = { container ->
-                        if (container.tag != tab.id || container.childCount == 0) {
-                            container.removeAllViews()
-                            val wv = obtainWebView(tab.id, tab.url, tab.isPrivate)
-                            (wv.parent as? ViewGroup)?.removeView(wv)
-                            container.addView(
-                                wv,
-                                ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
-                                )
-                            )
-                            container.tag = tab.id
-                        }
-                    },
-                    onRelease = { container ->
-                        container.removeAllViews()
-                        container.tag = null
-                    },
+        if (splitScreen != null) {
+            val topTab = allTabs.firstOrNull { it.id == splitScreen.topTabId }
+            val bottomTab = allTabs.firstOrNull { it.id == splitScreen.bottomTabId }
+            if (topTab != null && bottomTab != null) {
+                SplitScreenContainer(
+                    topTab = topTab,
+                    bottomTab = bottomTab,
+                    splitScreen = splitScreen,
+                    bottomInsetDp = bottomInsetDp,
+                    provideWebView = provideWebView,
+                    onRetry = onRetry,
+                    onSplitRatioChange = onSplitRatioChange,
+                    onSplitSwap = onSplitSwap,
+                    onSplitExit = onSplitExit,
+                    onSplitSelectPane = onSplitSelectPane,
+                    modifier = Modifier.weight(1f)
+                )
+            } else if (tab != null) {
+                SingleWebPane(
+                    tab = tab,
+                    bottomInsetDp = bottomInsetDp,
+                    provideWebView = provideWebView,
+                    onRetry = onRetry,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        } else if (tab != null) {
+            SingleWebPane(
+                tab = tab,
+                bottomInsetDp = bottomInsetDp,
+                provideWebView = provideWebView,
+                onRetry = onRetry,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SplitScreenContainer(
+    topTab: BrowserTab,
+    bottomTab: BrowserTab,
+    splitScreen: SplitScreenState,
+    bottomInsetDp: Int,
+    provideWebView: (BrowserTab) -> WebView,
+    onRetry: (String) -> Unit,
+    onSplitRatioChange: (Float) -> Unit,
+    onSplitSwap: () -> Unit,
+    onSplitExit: () -> Unit,
+    onSplitSelectPane: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PothTheme.colors
+    val density = LocalDensity.current
+    val currentRatio by rememberUpdatedState(splitScreen.splitRatio)
+    val currentOnSplitRatioChange by rememberUpdatedState(onSplitRatioChange)
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val totalHeightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
+        Column(modifier = Modifier.fillMaxSize()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(splitScreen.splitRatio.coerceIn(0.25f, 0.75f))
+                    .border(
+                        width = if (splitScreen.activePaneIsTop) 2.dp else 0.dp,
+                        color = if (splitScreen.activePaneIsTop) colors.accent else Color.Transparent
+                    )
+                    .clickable { onSplitSelectPane(true) }
+            ) {
+                SingleWebPane(
+                    tab = topTab,
+                    bottomInsetDp = 0,
+                    provideWebView = provideWebView,
+                    onRetry = onRetry,
                     modifier = Modifier.fillMaxSize()
                 )
             }
 
-            tab.error?.let { error ->
-                WebErrorView(
-                    error = error,
-                    onRetry = onRetry,
-                    onOpenExternal = { onOpenExternal(error.url) }
-                )
-            }
-
-            if (tab.crashed) {
-                CrashRecoveryView(onReload = onReloadCrashed)
-            }
-        }
-    }
-}
-
-@Composable
-private fun WebErrorView(
-    error: PageErrorInfo,
-    onRetry: () -> Unit,
-    onOpenExternal: () -> Unit
-) {
-    val colors = PothTheme.colors
-    val isSecurityBlock = error.isSslError || error.isSafeBrowsing ||
-        error.kind == PageErrorKind.SSL || error.kind == PageErrorKind.SAFE_BROWSING
-
-    val icon = when {
-        isSecurityBlock -> Icons.Rounded.GppBad
-        error.kind == PageErrorKind.NO_INTERNET -> Icons.Rounded.WifiOff
-        else -> Icons.Rounded.ErrorOutline
-    }
-
-    val titleRes = when {
-        error.isSslError || error.kind == PageErrorKind.SSL -> R.string.error_ssl_title
-        error.isSafeBrowsing || error.kind == PageErrorKind.SAFE_BROWSING -> R.string.error_safe_browsing_title
-        error.kind == PageErrorKind.NO_INTERNET -> R.string.error_no_internet_title
-        error.kind == PageErrorKind.TIMEOUT -> R.string.error_timeout_title
-        error.kind == PageErrorKind.HOST_NOT_FOUND -> R.string.error_host_title
-        else -> R.string.error_title
-    }
-
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .clickable(enabled = true, onClick = {})
-            .padding(24.dp)
-    ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = RoundedCornerShape(30.dp))
-                .padding(28.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSecurityBlock) colors.danger else colors.textSecondary,
-                modifier = Modifier.size(48.dp)
-            )
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = stringResource(titleRes),
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.textPrimary,
-                textAlign = TextAlign.Center
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = UrlUtils.displayDomain(error.url),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Spacer(modifier = Modifier.height(22.dp))
-            NoirGlassPrimaryButton(
-                onClick = onRetry,
-                height = 52.dp,
-                modifier = Modifier.fillMaxWidth()
+            // Draggable divider with Swap & Exit Split controls
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .background(colors.surface)
+                    .border(0.8.dp, colors.border)
+                    .pointerInput(totalHeightPx) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            val next = (currentRatio + (dragAmount.y / totalHeightPx)).coerceIn(0.25f, 0.75f)
+                            currentOnSplitRatioChange(next)
+                        }
+                    }
+                    .padding(horizontal = 8.dp)
             ) {
-                Icon(Icons.Rounded.Refresh, contentDescription = null, tint = Color.White)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.error_retry),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
-                )
-            }
-            if (!isSecurityBlock && error.kind != PageErrorKind.NO_INTERNET && UrlUtils.isSafeHttpUrl(error.url)) {
-                Spacer(modifier = Modifier.height(12.dp))
                 NoirGlassCapsule(
-                    onClick = onOpenExternal,
+                    onClick = onSplitSwap,
                     tier = NoirGlassTier.CARD,
-                    contentPadding = PaddingValues(horizontal = 20.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(34.dp),
+                    testTag = "split_swap_button"
                 ) {
+                    Icon(
+                        imageVector = Icons.Outlined.SwapVert,
+                        contentDescription = stringResource(R.string.split_screen_swap),
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
                     Text(
-                        text = stringResource(R.string.error_open_browser),
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Medium),
+                        text = stringResource(R.string.split_screen_swap),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                         color = colors.textPrimary
                     )
                 }
+
+                // Drag handle indicator
+                Box(
+                    modifier = Modifier
+                        .width(44.dp)
+                        .height(5.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(colors.textSecondary.copy(alpha = 0.45f))
+                )
+
+                NoirGlassCapsule(
+                    onClick = onSplitExit,
+                    tier = NoirGlassTier.DANGER,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    modifier = Modifier.height(34.dp),
+                    testTag = "split_exit_button"
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.split_screen_exit),
+                        tint = colors.danger,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.split_screen_exit),
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = colors.danger
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight((1f - splitScreen.splitRatio).coerceIn(0.25f, 0.75f))
+                    .border(
+                        width = if (!splitScreen.activePaneIsTop) 2.dp else 0.dp,
+                        color = if (!splitScreen.activePaneIsTop) colors.accent else Color.Transparent
+                    )
+                    .clickable { onSplitSelectPane(false) }
+            ) {
+                SingleWebPane(
+                    tab = bottomTab,
+                    bottomInsetDp = bottomInsetDp,
+                    provideWebView = provideWebView,
+                    onRetry = onRetry,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CrashRecoveryView(onReload: () -> Unit) {
+private fun SingleWebPane(
+    tab: BrowserTab,
+    bottomInsetDp: Int,
+    provideWebView: (BrowserTab) -> WebView,
+    onRetry: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
     val colors = PothTheme.colors
-    Box(
-        contentAlignment = Alignment.Center,
+
+    Box(modifier = modifier.fillMaxSize()) {
+        if (tab.error != null || tab.crashed) {
+            PageErrorView(
+                tab = tab,
+                onRetry = { onRetry(tab.id) },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = bottomInsetDp.dp)
+            )
+        } else {
+            AndroidView(
+                factory = {
+                    val wv = provideWebView(tab)
+                    (wv.parent as? ViewGroup)?.removeView(wv)
+                    wv
+                },
+                update = { view ->
+                    val desired = provideWebView(tab)
+                    if (view !== desired) {
+                        val parent = view.parent as? ViewGroup
+                        if (parent != null) {
+                            val idx = parent.indexOfChild(view)
+                            (desired.parent as? ViewGroup)?.removeView(desired)
+                            parent.removeViewAt(idx)
+                            parent.addView(desired, idx)
+                        }
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = bottomInsetDp.dp)
+            )
+        }
+
+        // Thin loading progress bar at top edge
+        if (tab.isLoading && tab.progress in 1..99) {
+            LinearProgressIndicator(
+                progress = { tab.progress / 100f },
+                color = if (tab.isPrivate) colors.privateInk else colors.accent,
+                trackColor = colors.border.copy(alpha = 0.25f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .align(Alignment.TopCenter)
+            )
+        }
+    }
+}
+
+@Composable
+private fun FindInPageBar(
+    state: FindInPageState,
+    onQueryChange: (String) -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onClose: () -> Unit
+) {
+    val colors = PothTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
-            .fillMaxSize()
-            .background(colors.bg)
-            .clickable(enabled = true, onClick = {})
-            .padding(24.dp)
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = RoundedCornerShape(22.dp))
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+        TextField(
+            value = state.query,
+            onValueChange = onQueryChange,
+            placeholder = { Text(stringResource(R.string.find_placeholder), fontSize = 14.sp) },
+            singleLine = true,
+            colors = TextFieldDefaults.colors(
+                focusedContainerColor = Color.Transparent,
+                unfocusedContainerColor = Color.Transparent,
+                focusedIndicatorColor = Color.Transparent,
+                unfocusedIndicatorColor = Color.Transparent,
+                focusedTextColor = colors.textPrimary,
+                unfocusedTextColor = colors.textPrimary,
+                cursorColor = colors.accent
+            ),
             modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 420.dp)
-                .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = RoundedCornerShape(30.dp))
-                .padding(28.dp)
+                .weight(1f)
+                .testTag("find_in_page_input")
+        )
+        Text(
+            text = if (state.totalMatches > 0) "${state.activeOrdinal + 1}/${state.totalMatches}"
+            else stringResource(R.string.find_no_match),
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.textSecondary,
+            modifier = Modifier.padding(horizontal = 6.dp)
+        )
+        IconButton(onClick = onPrev) {
+            Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = "Previous", tint = colors.textPrimary)
+        }
+        IconButton(onClick = onNext) {
+            Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = "Next", tint = colors.textPrimary)
+        }
+        IconButton(onClick = onClose) {
+            Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.msg_close), tint = colors.textSecondary)
+        }
+    }
+}
+
+@Composable
+private fun PageErrorView(
+    tab: BrowserTab,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = PothTheme.colors
+    val kind = tab.error?.kind
+    val isOffline = kind == PageErrorKind.NO_INTERNET
+
+    val titleRes = when {
+        tab.crashed -> R.string.crash_title
+        isOffline -> R.string.error_no_internet_title
+        kind == PageErrorKind.TIMEOUT -> R.string.error_timeout_title
+        kind == PageErrorKind.HOST_NOT_FOUND -> R.string.error_host_title
+        kind == PageErrorKind.SSL -> R.string.error_ssl_title
+        else -> R.string.error_title
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .background(colors.bg)
+            .padding(28.dp)
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(68.dp)
+                .noirGlassSurface(tier = NoirGlassTier.DANGER, shape = CircleShape)
         ) {
             Icon(
-                imageVector = Icons.Rounded.Refresh,
+                imageVector = if (isOffline) Icons.Outlined.WifiOff else Icons.Outlined.ErrorOutline,
                 contentDescription = null,
-                tint = colors.accent,
-                modifier = Modifier.size(48.dp)
+                tint = colors.danger,
+                modifier = Modifier.size(34.dp)
             )
-            Spacer(modifier = Modifier.height(14.dp))
-            Text(
-                text = stringResource(R.string.crash_title),
-                style = MaterialTheme.typography.headlineMedium,
-                color = colors.textPrimary,
-                textAlign = TextAlign.Center
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = stringResource(titleRes),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            color = colors.textPrimary,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = if (isOffline) stringResource(R.string.no_internet_auto_reload)
+            else if (tab.crashed) stringResource(R.string.crash_desc)
+            else UrlUtils.displayDomain(tab.error?.url ?: tab.url),
+            style = MaterialTheme.typography.bodyMedium,
+            color = colors.textSecondary,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.height(22.dp))
+        NoirGlassPrimaryButton(onClick = onRetry, testTag = "page_error_retry_button") {
+            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.error_retry), fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/**
+ * Fullscreen video overlay with gesture controls:
+ * - Vertical drag on LEFT half adjusts screen brightness
+ * - Vertical drag on RIGHT half adjusts media volume
+ * - Double-tap LEFT half seeks -10s, RIGHT half seeks +10s
+ */
+@Composable
+fun FullscreenVideoOverlay(
+    customView: View,
+    activeWebView: WebView?,
+    onExitFullscreen: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val activity = context as? Activity
+    val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val maxVolume = remember(audioManager) { audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC).coerceAtLeast(1) }
+
+    var indicatorText by remember { mutableStateOf<String?>(null) }
+    var indicatorType by remember { mutableStateOf("seek") }
+    var brightnessLevel by remember { mutableFloatStateOf(activity?.window?.attributes?.screenBrightness?.takeIf { it >= 0f } ?: 0.5f) }
+    var seekBump by remember { mutableStateOf(0) }
+
+    val brightnessLabel = stringResource(R.string.video_brightness)
+    val volumeLabel = stringResource(R.string.video_volume)
+    val seekBackLabel = stringResource(R.string.video_seek_back)
+    val seekFwdLabel = stringResource(R.string.video_seek_forward)
+
+    LaunchedEffect(seekBump, indicatorText) {
+        if (indicatorText != null) {
+            delay(1_000L)
+            indicatorText = null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black)
+    ) {
+        AndroidView(
+            factory = { ctx ->
+                FrameLayout(ctx).apply {
+                    (customView.parent as? ViewGroup)?.removeView(customView)
+                    addView(
+                        customView,
+                        FrameLayout.LayoutParams(
+                            FrameLayout.LayoutParams.MATCH_PARENT,
+                            FrameLayout.LayoutParams.MATCH_PARENT
+                        )
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Transparent gesture catcher over left/right edges (leaves bottom scrubber accessible!)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .fillMaxHeight(0.80f)
+                .align(Alignment.TopCenter)
+        ) {
+            // LEFT: Brightness + double-tap -10s
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            activeWebView?.let { SafeWebViewFactory.seekActiveVideoBy(it, -10) }
+                            indicatorType = "back"
+                            indicatorText = seekBackLabel
+                            seekBump++
+                        })
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures { _, dragAmount ->
+                            val delta = -dragAmount.y / 600f
+                            brightnessLevel = (brightnessLevel + delta).coerceIn(0.05f, 1.0f)
+                            activity?.window?.let { win ->
+                                val lp = win.attributes
+                                lp.screenBrightness = brightnessLevel
+                                win.attributes = lp
+                            }
+                            indicatorType = "brightness"
+                            indicatorText = "$brightnessLabel ${(brightnessLevel * 100).toInt()}%"
+                        }
+                    }
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = stringResource(R.string.crash_desc),
-                style = MaterialTheme.typography.bodyLarge,
-                color = colors.textSecondary,
-                textAlign = TextAlign.Center
+
+            // RIGHT: Volume + double-tap +10s
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        detectTapGestures(onDoubleTap = {
+                            activeWebView?.let { SafeWebViewFactory.seekActiveVideoBy(it, 10) }
+                            indicatorType = "fwd"
+                            indicatorText = seekFwdLabel
+                            seekBump++
+                        })
+                    }
+                    .pointerInput(Unit) {
+                        detectDragGestures { _, dragAmount ->
+                            val currentVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
+                            if (dragAmount.y < -18f) {
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (currentVol + 1).coerceAtMost(maxVolume), 0)
+                            } else if (dragAmount.y > 18f) {
+                                audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, (currentVol - 1).coerceAtLeast(0), 0)
+                            }
+                            val pct = (audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 100) / maxVolume
+                            indicatorType = "volume"
+                            indicatorText = "$volumeLabel $pct%"
+                        }
+                    }
             )
-            Spacer(modifier = Modifier.height(22.dp))
-            NoirGlassPrimaryButton(
-                onClick = onReload,
-                height = 52.dp,
-                modifier = Modifier.fillMaxWidth()
+        }
+
+        // Live gesture HUD pill
+        AnimatedVisibility(
+            visible = indicatorText != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .padding(horizontal = 18.dp, vertical = 12.dp)
             ) {
+                Icon(
+                    imageVector = when (indicatorType) {
+                        "brightness" -> Icons.Outlined.BrightnessMedium
+                        "volume" -> Icons.Outlined.VolumeUp
+                        "back" -> Icons.Rounded.Replay10
+                        else -> Icons.Rounded.Forward10
+                    },
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp)
+                )
+                Spacer(Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.error_retry),
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
+                    text = indicatorText.orEmpty(),
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
                 )
             }
+        }
+
+        // Exit fullscreen pill button
+        IconButton(
+            onClick = onExitFullscreen,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .statusBarsPadding()
+                .padding(12.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.50f))
+        ) {
+            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.msg_close), tint = Color.White)
         }
     }
 }

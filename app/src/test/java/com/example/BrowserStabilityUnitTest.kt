@@ -72,4 +72,70 @@ class BrowserStabilityUnitTest {
         val reloadedFallback = BrowserPreferences(context)
         assertEquals("en", reloadedFallback.state.value.language)
     }
+
+    @Test
+    fun `adblocker never blocks login or oauth hosts`() {
+        assertFalse(AdBlocker.isBlocked("https://accounts.google.com/o/oauth2/auth", "example.com"))
+        assertFalse(AdBlocker.isBlocked("https://www.recaptcha.net/recaptcha/api.js", "accounts.google.com"))
+        assertFalse(AdBlocker.isBlocked("https://challenges.cloudflare.com/turnstile", "login.example.com"))
+        assertTrue(AdBlocker.totalRuleCount() >= 80)
+    }
+
+    @Test
+    fun `qr code generator encodes valid square matrix for links`() {
+        val matrix = com.example.browser.QrCodeGenerator.encode("https://example.com")
+        org.junit.Assert.assertNotNull(matrix)
+        assertTrue(matrix!!.size >= 21)
+        assertTrue(matrix.isDark(0, 0)) // top-left finder corner
+    }
+
+    @Test
+    fun `profile manager isolates space names and sanitizes ids`() {
+        assertEquals("Default", com.example.browser.ProfileManager.profileNameForSpace("default"))
+        val p1 = com.example.browser.ProfileManager.profileNameForSpace("space A/1")
+        val p2 = com.example.browser.ProfileManager.profileNameForSpace("space_B")
+        assertTrue(p1.startsWith("noir_space_"))
+        assertTrue(p1 != p2)
+    }
+
+    @Test
+    fun `downloader formats byte sizes cleanly`() {
+        assertEquals("512 B", com.example.browser.ResumableDownloader.formatBytes(512L))
+        assertEquals("2 KB", com.example.browser.ResumableDownloader.formatBytes(2048L))
+        assertEquals("1.5 MB", com.example.browser.ResumableDownloader.formatBytes((1.5 * 1024 * 1024).toLong()))
+        assertEquals("—", com.example.browser.ResumableDownloader.formatBytes(-1L))
+    }
+
+    @Test
+    fun `adblocker allows twitter short links and resolves apk mime`() {
+        assertFalse(AdBlocker.isBlocked("https://t.co/abc123", "x.com"))
+        assertEquals(
+            "application/vnd.android.package-archive",
+            com.example.browser.ResumableDownloader.resolveMime("NoirApp.APK")
+        )
+    }
+
+    @Test
+    fun `browser preferences clamps text zoom and persists active space`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.getSharedPreferences("poth_browser_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
+        val prefs = BrowserPreferences(context)
+        prefs.setTextZoom(300)
+        assertEquals(160, prefs.state.value.textZoom)
+        prefs.setTextZoom(20)
+        assertEquals(70, prefs.state.value.textZoom)
+
+        prefs.setLanguage("bn")
+        prefs.setActiveSpaceId("space_timber")
+        prefs.setNightMode(true)
+        prefs.setDataSaver(true)
+
+        val reloaded = BrowserPreferences(context)
+        assertEquals("bn", reloaded.state.value.language)
+        assertEquals("space_timber", reloaded.state.value.activeSpaceId)
+        assertTrue(reloaded.state.value.nightMode)
+        assertTrue(reloaded.state.value.dataSaverEnabled)
+        assertEquals(70, reloaded.state.value.textZoom)
+    }
 }

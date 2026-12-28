@@ -53,14 +53,38 @@ interface HistoryDao {
 
 @Dao
 interface DownloadDao {
-    @Query("SELECT * FROM downloads ORDER BY createdAt DESC LIMIT 100")
+    @Query("SELECT * FROM downloads ORDER BY createdAt DESC LIMIT 200")
     fun observeAll(): Flow<List<DownloadEntity>>
+
+    @Query("SELECT * FROM downloads WHERE id = :id LIMIT 1")
+    suspend fun findById(id: Long): DownloadEntity?
 
     @Query("SELECT * FROM downloads WHERE downloadId = :downloadId LIMIT 1")
     suspend fun findByDownloadId(downloadId: Long): DownloadEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun insert(entry: DownloadEntity)
+    suspend fun insert(entry: DownloadEntity): Long
+
+    @Query(
+        "UPDATE downloads SET status = :status, downloadedBytes = :downloadedBytes, " +
+            "totalBytes = :totalBytes, speedBytesPerSec = :speedBytesPerSec, " +
+            "localPath = :localPath, errorMessage = :errorMessage, " +
+            "supportsResume = :supportsResume, etag = :etag WHERE id = :id"
+    )
+    suspend fun updateProgress(
+        id: Long,
+        status: String,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        speedBytesPerSec: Long,
+        localPath: String,
+        errorMessage: String,
+        supportsResume: Boolean,
+        etag: String
+    )
+
+    @Query("UPDATE downloads SET fileName = :fileName, localPath = :localPath WHERE id = :id")
+    suspend fun updateFileName(id: Long, fileName: String, localPath: String)
 
     @Query("UPDATE downloads SET status = :status WHERE downloadId = :downloadId")
     suspend fun updateStatusByDownloadId(downloadId: Long, status: String)
@@ -70,4 +94,94 @@ interface DownloadDao {
 
     @Query("DELETE FROM downloads")
     suspend fun clearAll()
+}
+
+@Dao
+interface SpaceDao {
+    @Query("SELECT * FROM project_spaces ORDER BY createdAt ASC")
+    fun observeAll(): Flow<List<ProjectSpaceEntity>>
+
+    @Query("SELECT * FROM project_spaces ORDER BY createdAt ASC")
+    suspend fun getAllOnce(): List<ProjectSpaceEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(space: ProjectSpaceEntity)
+
+    @Query("DELETE FROM project_spaces WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface SavedTabDao {
+    @Query("SELECT * FROM saved_tabs ORDER BY isPinned DESC, sortOrder ASC")
+    suspend fun getAllOnce(): List<SavedTabEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(tabs: List<SavedTabEntity>)
+
+    @Query("DELETE FROM saved_tabs WHERE isPrivate = 0")
+    suspend fun deleteAllNormal()
+
+    @Query("DELETE FROM saved_tabs WHERE spaceId = :spaceId")
+    suspend fun deleteBySpace(spaceId: String)
+
+    @Query("DELETE FROM saved_tabs WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface ClosedTabDao {
+    @Query("SELECT * FROM closed_tabs ORDER BY closedAt DESC LIMIT 20")
+    fun observeRecent(): Flow<List<ClosedTabEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(entry: ClosedTabEntity)
+
+    @Query("DELETE FROM closed_tabs WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM closed_tabs WHERE id NOT IN (SELECT id FROM closed_tabs ORDER BY closedAt DESC LIMIT 20)")
+    suspend fun trimTo20()
+
+    @Query("DELETE FROM closed_tabs")
+    suspend fun clearAll()
+}
+
+@Dao
+interface OfflinePageDao {
+    @Query("SELECT * FROM offline_pages ORDER BY savedAt DESC")
+    fun observeAll(): Flow<List<OfflinePageEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(page: OfflinePageEntity)
+
+    @Query("DELETE FROM offline_pages WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface SiteSettingDao {
+    @Query("SELECT * FROM site_settings ORDER BY host ASC")
+    fun observeAll(): Flow<List<SiteSettingEntity>>
+
+    @Query("SELECT * FROM site_settings WHERE host = :host LIMIT 1")
+    suspend fun getByHost(host: String): SiteSettingEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(setting: SiteSettingEntity)
+
+    @Query("DELETE FROM site_settings WHERE host = :host")
+    suspend fun deleteByHost(host: String)
+}
+
+@Dao
+interface UsageDao {
+    @Query("SELECT * FROM usage_daily ORDER BY dayKey DESC LIMIT 40")
+    fun observeRecent(): Flow<List<UsageDailyEntity>>
+
+    @Query("SELECT * FROM usage_daily WHERE dayKey = :dayKey LIMIT 1")
+    suspend fun getByDay(dayKey: String): UsageDailyEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(entry: UsageDailyEntity)
 }

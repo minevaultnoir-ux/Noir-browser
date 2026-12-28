@@ -1,19 +1,14 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,374 +17,397 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PushPin
+import androidx.compose.material.icons.outlined.Splitscreen
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Layers
-import androidx.compose.material.icons.rounded.Public
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.ProjectSpaceEntity
 import com.example.data.UrlUtils
 import com.example.ui.state.BrowserTab
+import com.example.ui.theme.NoirGlassCapsule
 import com.example.ui.theme.NoirGlassPrimaryButton
 import com.example.ui.theme.NoirGlassTier
 import com.example.ui.theme.PothTheme
 import com.example.ui.theme.noirGlassSurface
-import kotlin.math.abs
 
 /**
- * iOS Safari-inspired 2-column visual Tab Grid Switcher inside NOIR Liquid Glass cards.
- * Each card displays a tinted monogram preview canvas, site header, active emerald halo,
- * and top-right close badge with a 48dp accessible touch target.
+ * Upgraded Open Pages (Tabs) screen:
+ * - Current Space chip with 1-tap switcher
+ * - "Private" button for isolated private tabs
+ * - Pinned tabs always first with Pin indicator
+ * - Long-press menu (Pin/Unpin, Split screen, Close)
+ * - "Close all" keeping pinned tabs intact
+ * - Recently closed tabs button (last 20)
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun OpenPagesScreen(
     tabs: List<BrowserTab>,
     activeTabId: String?,
+    currentSpace: ProjectSpaceEntity?,
+    closedTabsCount: Int,
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
-    onOpenNewPage: () -> Unit,
+    onTogglePinTab: (String) -> Unit,
+    onSplitTab: (String) -> Unit,
+    onNewTab: () -> Unit,
+    onNewPrivateTab: () -> Unit,
+    onCloseAllKeepPinned: () -> Unit,
+    onOpenSpaces: () -> Unit,
+    onOpenClosedTabs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = PothTheme.colors
-    val backdropBrush = remember(colors.isDark, colors.bg) {
-        if (colors.isDark) {
-            Brush.verticalGradient(listOf(Color(0xFF171B20), Color(0xFF101317)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFFF6F9F8), Color(0xFFECF1EF)))
-        }
+    val sortedTabs = remember(tabs) {
+        tabs.sortedWith(compareByDescending<BrowserTab> { it.isPinned }.thenByDescending { it.lastUsedAt })
+    }
+
+    val bgBrush = remember(colors.isDark) {
+        if (colors.isDark) Brush.verticalGradient(listOf(Color(0xFF17211F), colors.bg))
+        else Brush.verticalGradient(listOf(Color(0xFFEDF6F3), colors.bg))
     }
 
     Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxSize()
-            .background(backdropBrush)
+            .background(bgBrush)
             .statusBarsPadding()
-            .testTag("open_pages_screen")
+            .padding(horizontal = 16.dp)
+            .padding(top = 12.dp)
     ) {
-        // Safari-style header with floating count capsule
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .widthIn(max = 720.dp)
-                .align(Alignment.CenterHorizontally)
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.pages_title),
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.4).sp
-                ),
-                color = colors.textPrimary
-            )
-            if (tabs.isNotEmpty()) {
-                Box(
-                    modifier = Modifier
-                        .noirGlassSurface(
-                            tier = NoirGlassTier.ACCENT,
-                            shape = RoundedCornerShape(999.dp),
-                            elevationOverride = 2.dp
-                        )
-                        .padding(horizontal = 14.dp, vertical = 6.dp)
-                ) {
+        Column(modifier = Modifier.fillMaxWidth().widthIn(max = 580.dp).weight(1f)) {
+            // Header row: Space chip + title
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
                     Text(
-                        text = stringResource(R.string.pages_count_format, tabs.size),
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                        color = colors.accent
+                        text = stringResource(R.string.pages_title),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = stringResource(R.string.pages_count_format, sortedTabs.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary
+                    )
+                }
+
+                NoirGlassCapsule(
+                    onClick = onOpenSpaces,
+                    tier = NoirGlassTier.ACCENT,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(42.dp),
+                    testTag = "tabs_space_switcher_chip"
+                ) {
+                    val dotColor = currentSpace?.let { Color(it.colorHex) } ?: colors.accent
+                    Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(dotColor))
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        text = currentSpace?.name ?: stringResource(R.string.spaces_title),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
-        }
 
-        // Visual 2-column (adaptive 3-column on tablets) Tab Grid
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-        ) {
-            if (tabs.isEmpty()) {
+            Spacer(Modifier.height(12.dp))
+
+            // Quick action chips row: Private | Closed (20) | Close all
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                NoirGlassCapsule(
+                    onClick = onNewPrivateTab,
+                    tier = NoirGlassTier.PRIVATE,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.height(44.dp),
+                    testTag = "tabs_private_button"
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.VisibilityOff,
+                        contentDescription = null,
+                        tint = colors.privateInk,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.pages_private_label),
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        color = colors.privateInk
+                    )
+                }
+
+                if (closedTabsCount > 0) {
+                    NoirGlassCapsule(
+                        onClick = onOpenClosedTabs,
+                        tier = NoirGlassTier.CARD,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.height(44.dp),
+                        testTag = "tabs_recent_closed_button"
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.History,
+                            contentDescription = null,
+                            tint = colors.accent,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = closedTabsCount.toString(),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            color = colors.textPrimary
+                        )
+                    }
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                if (sortedTabs.any { !it.isPinned }) {
+                    NoirGlassCapsule(
+                        onClick = onCloseAllKeepPinned,
+                        tier = NoirGlassTier.DANGER,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.height(44.dp),
+                        testTag = "tabs_close_all_button"
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteSweep,
+                            contentDescription = null,
+                            tint = colors.danger,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.tab_close_all),
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            color = colors.danger
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            if (sortedTabs.isEmpty()) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(28.dp)
+                    modifier = Modifier.fillMaxWidth().weight(1f)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .noirGlassSurface(tier = NoirGlassTier.OVERLAY, shape = RoundedCornerShape(30.dp))
-                            .padding(horizontal = 36.dp, vertical = 32.dp)
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(62.dp)
-                                .noirGlassSurface(tier = NoirGlassTier.ACCENT, shape = CircleShape)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Layers,
-                                contentDescription = null,
-                                tint = colors.accent,
-                                modifier = Modifier.size(30.dp)
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(14.dp))
-                        Text(
-                            text = stringResource(R.string.pages_empty),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textSecondary
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.pages_empty),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.textSecondary
+                    )
                 }
             } else {
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 158.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .widthIn(max = 720.dp)
-                        .align(Alignment.TopCenter)
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 170.dp),
+                    modifier = Modifier.fillMaxWidth().weight(1f)
                 ) {
-                    items(tabs, key = { it.id }) { tab ->
-                        SafariTabGridCard(
+                    items(sortedTabs, key = { it.id }) { tab ->
+                        TabRowCard(
                             tab = tab,
                             isActive = tab.id == activeTabId,
-                            onSelect = { onSelectTab(tab.id) },
+                            onClick = { onSelectTab(tab.id) },
                             onClose = { onCloseTab(tab.id) },
-                            modifier = Modifier.animateItem()
+                            onTogglePin = { onTogglePinTab(tab.id) },
+                            onSplit = { onSplitTab(tab.id) }
                         )
                     }
                 }
             }
         }
 
-        // Bottom floating luminous "+ Open new page" capsule
-        Box(
-            contentAlignment = Alignment.Center,
+        // New tab floating pill positioned safely above bottom Liquid bar
+        NoirGlassPrimaryButton(
+            onClick = onNewTab,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 12.dp)
+                .widthIn(max = 320.dp)
+                .padding(bottom = 96.dp),
+            testTag = "new_tab_button"
         ) {
-            NoirGlassPrimaryButton(
-                onClick = onOpenNewPage,
-                height = 54.dp,
-                testTag = "open_new_page_button",
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 460.dp)
-            ) {
-                Icon(Icons.Rounded.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = stringResource(R.string.pages_new_button),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = Color.White
-                )
-            }
+            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(stringResource(R.string.pages_new_button), fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SafariTabGridCard(
+private fun TabRowCard(
     tab: BrowserTab,
     isActive: Boolean,
-    onSelect: () -> Unit,
+    onClick: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    onTogglePin: () -> Unit,
+    onSplit: () -> Unit
 ) {
     val colors = PothTheme.colors
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.68f, stiffness = Spring.StiffnessMedium),
-        label = "safari_tab_grid_scale"
-    )
-    val domain = UrlUtils.displayDomain(tab.url).ifBlank { tab.url }
-    val monogram = domain.removePrefix("www.").firstOrNull()?.uppercaseChar()?.toString() ?: "N"
-    val previewAccent = remember(domain, tab.isPrivate, colors.isDark) {
-        if (tab.isPrivate) {
-            colors.privateInk
-        } else {
-            val palette = if (colors.isDark) {
-                listOf(Color(0xFF4CC29E), Color(0xFF7FB3FF), Color(0xFFE8B45E), Color(0xFFBA8AF8), Color(0xFFFF8E80))
-            } else {
-                listOf(Color(0xFF0B7A5B), Color(0xFF1A73E8), Color(0xFFB06000), Color(0xFF6A3CC8), Color(0xFFC23932))
-            }
-            palette[abs(domain.hashCode()) % palette.size]
-        }
-    }
-    val cardTier = when {
+    var menuExpanded by remember { mutableStateOf(false) }
+
+    val tier = when {
         tab.isPrivate -> NoirGlassTier.PRIVATE
-        isActive -> NoirGlassTier.OVERLAY
+        isActive -> NoirGlassTier.ACCENT
         else -> NoirGlassTier.CARD
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(0.84f)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .noirGlassSurface(
-                tier = cardTier,
-                shape = RoundedCornerShape(24.dp),
-                borderOverride = when {
-                    isActive && tab.isPrivate -> colors.privateInk
-                    isActive -> colors.accent
-                    else -> null
-                },
-                elevationOverride = if (isActive) 8.dp else 4.dp
-            )
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onSelect
-            )
-            .testTag("tab_item_${tab.id}")
-    ) {
-        // Card top chrome bar (mini Safari header + circular close badge)
+    Box {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 12.dp, end = 2.dp, top = 4.dp, bottom = 2.dp)
+                .noirGlassSurface(
+                    tier = tier,
+                    shape = RoundedCornerShape(20.dp),
+                    borderOverride = if (isActive) (if (tab.isPrivate) colors.privateInk else colors.accent).copy(alpha = 0.55f) else null
+                )
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { menuExpanded = true }
+                )
+                .padding(start = 14.dp, end = 6.dp, top = 10.dp, bottom = 10.dp)
+                .testTag("tab_card_${tab.id}")
         ) {
-            Icon(
-                imageVector = if (tab.isPrivate) Icons.Rounded.VisibilityOff else Icons.Rounded.Public,
-                contentDescription = null,
-                tint = previewAccent,
-                modifier = Modifier.size(15.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = domain,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = colors.textPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(40.dp)
-                    .clickable(onClick = onClose)
-                    .testTag("tab_close_${tab.id}")
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        when {
+                            tab.isPrivate -> colors.privateInk.copy(alpha = 0.16f)
+                            tab.isPinned -> colors.accent.copy(alpha = 0.20f)
+                            else -> colors.accentSoft
+                        }
+                    )
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = colors.dangerSoft.copy(alpha = if (colors.isDark) 0.9f else 0.95f),
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = stringResource(R.string.pages_close),
-                            tint = colors.danger,
-                            modifier = Modifier.size(14.dp)
+                Icon(
+                    imageVector = when {
+                        tab.isPrivate -> Icons.Outlined.VisibilityOff
+                        tab.isPinned -> Icons.Rounded.PushPin
+                        else -> Icons.Outlined.Splitscreen
+                    },
+                    contentDescription = null,
+                    tint = if (tab.isPrivate) colors.privateInk else colors.accent,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+
+            Spacer(Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = tab.title.ifBlank { UrlUtils.displayDomain(tab.url) },
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontSize = 15.5.sp,
+                            fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    if (tab.isPinned) {
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.tab_pinned_badge),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.accent
                         )
                     }
                 }
+                Text(
+                    text = UrlUtils.displayDomain(tab.url),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.textSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier.testTag("close_tab_${tab.id}")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.cd_close_tab),
+                    tint = colors.textSecondary
+                )
             }
         }
 
-        // Visual preview card canvas (clean tinted gradient + crisp site monogram + title)
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            previewAccent.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
-                            previewAccent.copy(alpha = if (colors.isDark) 0.06f else 0.04f)
-                        )
-                    )
-                )
-                .padding(12.dp)
+        DropdownMenu(
+            expanded = menuExpanded,
+            onDismissRequest = { menuExpanded = false }
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(previewAccent.copy(alpha = 0.18f))
-                ) {
-                    Text(
-                        text = monogram,
-                        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
-                        color = previewAccent
-                    )
+            DropdownMenuItem(
+                text = { Text(stringResource(if (tab.isPinned) R.string.tab_unpin else R.string.tab_pin)) },
+                leadingIcon = { Icon(Icons.Outlined.PushPin, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onTogglePin()
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = tab.title.ifBlank { domain },
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        lineHeight = 16.sp
-                    ),
-                    color = colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center
-                )
-                if (tab.isPrivate) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.pages_private_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.privateInk
-                    )
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.split_screen_pick_second)) },
+                leadingIcon = { Icon(Icons.Outlined.Splitscreen, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onSplit()
                 }
-            }
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.pages_close)) },
+                leadingIcon = { Icon(Icons.Outlined.Close, contentDescription = null) },
+                onClick = {
+                    menuExpanded = false
+                    onClose()
+                }
+            )
         }
     }
 }

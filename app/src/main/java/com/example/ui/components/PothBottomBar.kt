@@ -1,291 +1,409 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Menu
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.ui.state.BrowserScreen
-import com.example.ui.theme.NoirGlassTier
 import com.example.ui.theme.PothTheme
-import com.example.ui.theme.noirGlassSurface
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
- * Unified NOIR Liquid Glass floating capsule bottom navigation bar.
- * Consumes NoirGlassTier.BAR & NoirGlassTier.ACCENT tokens so it matches every
- * bar, tab capsule, sheet, and dialog in the app seamlessly in both Light and Night modes.
- *
- * Sits cleanly in its own bottom inset-aware lane beneath the content area so it
- * NEVER overlaps webpage content or Android gesture navigation bars.
+ * Single floating translucent Liquid Glass capsule bar:
+ *   Home | Search (shows current site name) | Tab (badge count, long-press Private) | Menu
+ * Supports smooth iOS-style finger-drag liquid glass highlight with stretch physics + haptics.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun PothBottomBar(
-    visible: Boolean,
     currentScreen: BrowserScreen,
-    isMoreOpen: Boolean = false,
-    canGoBack: Boolean,
-    openTabsCount: Int,
-    onBack: () -> Unit,
+    currentSiteLabel: String,
+    isSecureSite: Boolean,
+    openPagesCount: Int,
+    isPrivate: Boolean,
+    visible: Boolean,
+    isMoreOpen: Boolean,
+    isSearchOpen: Boolean,
     onHome: () -> Unit,
+    onSearch: () -> Unit,
     onOpenPages: () -> Unit,
+    onLongPressTabPrivate: () -> Unit,
     onMore: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = PothTheme.colors
-    val capsuleShape = RoundedCornerShape(999.dp)
+    val haptic = LocalHapticFeedback.current
+    val scope = rememberCoroutineScope()
+    val density = LocalDensity.current
 
-    val activeTint = colors.accent
-    val inactiveTint = colors.textPrimary.copy(alpha = if (colors.isDark) 0.74f else 0.68f)
-    val disabledTint = colors.textSecondary.copy(alpha = 0.36f)
-
-    val activeSlot = when {
+    val activeIndex = when {
         isMoreOpen -> 3
-        currentScreen == BrowserScreen.HOME -> 1
+        isSearchOpen -> 1
+        currentScreen == BrowserScreen.HOME -> 0
         currentScreen == BrowserScreen.OPEN_PAGES -> 2
-        else -> -1
+        currentScreen == BrowserScreen.WEB -> 1
+        else -> 0
     }
-
-    val indicatorAlpha by animateFloatAsState(
-        targetValue = if (activeSlot >= 0) 1f else 0f,
-        animationSpec = tween(durationMillis = 180),
-        label = "capsule_indicator_alpha"
-    )
-
-    // Keep last valid slot so fading out never jumps back to slot 0
-    val lastActiveSlot = remember { intArrayOf(1) }
-    if (activeSlot >= 0) {
-        lastActiveSlot[0] = activeSlot
-    }
-    val targetSlotIndex = if (activeSlot >= 0) activeSlot else lastActiveSlot[0]
 
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(
-            initialOffsetY = { it / 2 },
-            animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
-                stiffness = Spring.StiffnessMediumLow
-            )
-        ) + fadeIn(animationSpec = tween(180)),
-        exit = slideOutVertically(
-            targetOffsetY = { it / 2 },
-            animationSpec = tween(durationMillis = 160)
-        ) + fadeOut(animationSpec = tween(140)),
+        enter = slideInVertically(initialOffsetY = { it }) + fadeIn(),
+        exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
         modifier = modifier
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(colors.bg)
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
-            Box(
+            val barShape = RoundedCornerShape(34.dp)
+            // Calibrated translucent tint so web content shows subtly underneath without killing legibility
+            val barBgBrush = remember(colors.isDark, isPrivate) {
+                when {
+                    isPrivate && colors.isDark -> Brush.verticalGradient(
+                        listOf(Color(0xD82F2540), Color(0xCE211A2D))
+                    )
+                    isPrivate -> Brush.verticalGradient(
+                        listOf(Color(0xE0F6F1FC), Color(0xD4ECE3FA))
+                    )
+                    colors.isDark -> Brush.verticalGradient(
+                        listOf(Color(0xD42A323B), Color(0xC81A2026))
+                    )
+                    else -> Brush.verticalGradient(
+                        listOf(Color(0xDCFFFFFF), Color(0xCCEAF1EE))
+                    )
+                }
+            }
+            val barRim = remember(colors.isDark, isPrivate) {
+                when {
+                    isPrivate -> Brush.verticalGradient(
+                        listOf(colors.privateInk.copy(alpha = 0.42f), colors.privateInk.copy(alpha = 0.16f))
+                    )
+                    colors.isDark -> Brush.verticalGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), colors.border.copy(alpha = 0.40f))
+                    )
+                    else -> Brush.verticalGradient(
+                        listOf(Color.White, colors.border.copy(alpha = 0.65f))
+                    )
+                }
+            }
+
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 440.dp)
-                    .height(60.dp)
-                    .noirGlassSurface(tier = NoirGlassTier.BAR, shape = capsuleShape)
-                    .testTag("bottom_capsule_bar")
+                    .widthIn(max = 560.dp)
+                    .height(66.dp)
+                    .shadow(
+                        elevation = 14.dp,
+                        shape = barShape,
+                        ambientColor = if (isPrivate) colors.privateInk.copy(alpha = 0.20f) else Color.Black.copy(alpha = if (colors.isDark) 0.50f else 0.16f),
+                        spotColor = colors.accent.copy(alpha = 0.16f)
+                    )
+                    .clip(barShape)
+                    .background(barBgBrush)
+                    .border(1.dp, barRim, barShape)
+                    .padding(5.dp)
             ) {
-                BoxWithConstraints(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(5.dp)
-                ) {
-                    val slotWidth = maxWidth / 4f
-                    val density = LocalDensity.current
-                    val targetOffsetDp = slotWidth * targetSlotIndex.toFloat()
-                    val animatedOffsetDp by animateDpAsState(
-                        targetValue = targetOffsetDp,
-                        animationSpec = spring(
-                            dampingRatio = 0.76f,
-                            stiffness = Spring.StiffnessMediumLow
-                        ),
-                        label = "capsule_pill_offset"
-                    )
-                    val offsetPx = with(density) { animatedOffsetDp.toPx() }
+                val innerWidthPx = with(density) { maxWidth.toPx() }
+                val slotWidthPx = innerWidthPx / 4f
 
-                    // Sliding luminous emerald glass indicator (GPU translationX — zero relayout jitter)
-                    Box(
-                        modifier = Modifier
-                            .width(slotWidth)
-                            .fillMaxHeight()
-                            .graphicsLayer {
-                                translationX = offsetPx
-                                alpha = indicatorAlpha
-                                val pulseScale = 0.94f + (0.06f * indicatorAlpha)
-                                scaleX = pulseScale
-                                scaleY = pulseScale
-                            }
-                            .noirGlassSurface(
-                                tier = NoirGlassTier.ACCENT,
-                                shape = capsuleShape,
-                                elevationOverride = 2.dp
-                            )
-                    )
+                val pillPos = remember { Animatable(activeIndex.toFloat()) }
+                val dragStretch = remember { Animatable(0f) }
+                var isDragging by remember { mutableStateOf(false) }
+                var lastHapticSlot by remember { mutableIntStateOf(activeIndex) }
+                var dragAccum by remember { mutableFloatStateOf(activeIndex.toFloat()) }
+                val currentActiveIndex by rememberUpdatedState(activeIndex)
+                val currentOnHome by rememberUpdatedState(onHome)
+                val currentOnSearch by rememberUpdatedState(onSearch)
+                val currentOnOpenPages by rememberUpdatedState(onOpenPages)
+                val currentOnMore by rememberUpdatedState(onMore)
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        CapsuleNavItem(
-                            icon = Icons.AutoMirrored.Rounded.ArrowBack,
-                            label = stringResource(R.string.nav_back),
-                            selected = false,
-                            enabled = canGoBack,
-                            activeTint = activeTint,
-                            inactiveTint = inactiveTint,
-                            disabledTint = disabledTint,
-                            onClick = onBack,
-                            testTag = "nav_back",
-                            modifier = Modifier.weight(1f)
-                        )
-                        CapsuleNavItem(
-                            icon = if (activeSlot == 1) Icons.Rounded.Home else Icons.Outlined.Home,
-                            label = stringResource(R.string.nav_home),
-                            selected = activeSlot == 1,
-                            enabled = true,
-                            activeTint = activeTint,
-                            inactiveTint = inactiveTint,
-                            disabledTint = disabledTint,
-                            onClick = onHome,
-                            testTag = "nav_home",
-                            modifier = Modifier.weight(1f)
-                        )
-                        CapsuleOpenPagesItem(
-                            label = stringResource(R.string.nav_pages),
-                            count = openTabsCount,
-                            selected = activeSlot == 2,
-                            activeTint = activeTint,
-                            inactiveTint = inactiveTint,
-                            onClick = onOpenPages,
-                            modifier = Modifier.weight(1f)
-                        )
-                        CapsuleNavItem(
-                            icon = Icons.Rounded.Menu,
-                            label = stringResource(R.string.nav_more),
-                            selected = activeSlot == 3,
-                            enabled = true,
-                            activeTint = activeTint,
-                            inactiveTint = inactiveTint,
-                            disabledTint = disabledTint,
-                            onClick = onMore,
-                            testTag = "nav_more",
-                            modifier = Modifier.weight(1f)
+                LaunchedEffect(activeIndex) {
+                    if (!isDragging) {
+                        pillPos.animateTo(
+                            activeIndex.toFloat(),
+                            animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
                         )
                     }
+                }
+
+                val pillElevation by animateDpAsState(
+                    targetValue = if (isDragging) 10.dp else 4.dp,
+                    label = "pill_elev"
+                )
+                val pillFill = remember(colors.isDark, isPrivate) {
+                    when {
+                        isPrivate -> Brush.verticalGradient(
+                            listOf(colors.privateInk.copy(alpha = 0.22f), colors.privateInk.copy(alpha = 0.12f))
+                        )
+                        colors.isDark -> Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.18f), colors.accent.copy(alpha = 0.16f))
+                        )
+                        else -> Brush.verticalGradient(
+                            listOf(Color.White.copy(alpha = 0.96f), colors.accentSoft.copy(alpha = 0.90f))
+                        )
+                    }
+                }
+                val pillRimColor = if (isPrivate) {
+                    colors.privateInk.copy(alpha = 0.40f)
+                } else if (colors.isDark) {
+                    Color.White.copy(alpha = 0.28f)
+                } else {
+                    Color.White
+                }
+
+                // Liquid sliding glass capsule highlight
+                val stretchScaleX = 1f + dragStretch.value * 0.16f
+                val stretchScaleY = 1f - dragStretch.value * 0.05f
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset((pillPos.value * slotWidthPx).roundToInt(), 0) }
+                        .width(maxWidth / 4)
+                        .fillMaxHeight()
+                        .graphicsLayer {
+                            scaleX = stretchScaleX
+                            scaleY = stretchScaleY
+                        }
+                        .shadow(
+                            elevation = pillElevation,
+                            shape = RoundedCornerShape(28.dp),
+                            ambientColor = if (isPrivate) colors.privateInk.copy(alpha = 0.22f) else colors.accent.copy(alpha = 0.22f),
+                            spotColor = Color.Black.copy(alpha = 0.10f)
+                        )
+                        .clip(RoundedCornerShape(28.dp))
+                        .background(pillFill)
+                        .border(0.9.dp, pillRimColor, RoundedCornerShape(28.dp))
+                )
+
+                // Interactive slots with horizontal drag-to-slide liquid control
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fillMaxHeight()
+                        .pointerInput(slotWidthPx) {
+                            detectHorizontalDragGestures(
+                                onDragStart = {
+                                    isDragging = true
+                                    dragAccum = pillPos.value
+                                    lastHapticSlot = pillPos.value.roundToInt().coerceIn(0, 3)
+                                    scope.launch { dragStretch.animateTo(0.8f, spring(stiffness = Spring.StiffnessMedium)) }
+                                },
+                                onHorizontalDrag = { _, dragAmount ->
+                                    if (slotWidthPx <= 0f) return@detectHorizontalDragGestures
+                                    val deltaSlot = dragAmount / slotWidthPx
+                                    dragAccum = (dragAccum + deltaSlot).coerceIn(0f, 3f)
+                                    val velocityFactor = (abs(deltaSlot) * 5f).coerceIn(0.25f, 1.0f)
+                                    scope.launch {
+                                        pillPos.snapTo(dragAccum)
+                                        dragStretch.snapTo(velocityFactor)
+                                    }
+                                    val hovered = dragAccum.roundToInt().coerceIn(0, 3)
+                                    if (hovered != lastHapticSlot) {
+                                        lastHapticSlot = hovered
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onDragCancel = {
+                                    isDragging = false
+                                    scope.launch {
+                                        dragStretch.animateTo(0f, spring(dampingRatio = 0.5f))
+                                        pillPos.animateTo(currentActiveIndex.toFloat(), spring(dampingRatio = 0.72f))
+                                    }
+                                },
+                                onDragEnd = {
+                                    isDragging = false
+                                    val target = dragAccum.roundToInt().coerceIn(0, 3)
+                                    scope.launch {
+                                        dragStretch.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium))
+                                        pillPos.animateTo(target.toFloat(), spring(dampingRatio = 0.68f))
+                                    }
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    when (target) {
+                                        0 -> currentOnHome()
+                                        1 -> currentOnSearch()
+                                        2 -> currentOnOpenPages()
+                                        3 -> currentOnMore()
+                                    }
+                                }
+                            )
+                        }
+                ) {
+                    val activeTint = if (isPrivate) colors.privateInk else colors.accent
+                    val idleTint = colors.textPrimary.copy(alpha = 0.74f)
+
+                    // 0: Home
+                    LiquidBarSlot(
+                        icon = if (activeIndex == 0) Icons.Rounded.Home else Icons.Outlined.Home,
+                        label = stringResource(R.string.nav_home),
+                        selected = activeIndex == 0,
+                        activeTint = activeTint,
+                        idleTint = idleTint,
+                        testTag = "nav_home_button",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onHome()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // 1: Search (shows current site name when browsing)
+                    val searchText = if (currentScreen == BrowserScreen.WEB && currentSiteLabel.isNotBlank()) {
+                        currentSiteLabel
+                    } else {
+                        stringResource(R.string.nav_search)
+                    }
+                    LiquidBarSlot(
+                        icon = when {
+                            currentScreen == BrowserScreen.WEB && isSecureSite -> if (activeIndex == 1) Icons.Rounded.Lock else Icons.Outlined.Lock
+                            activeIndex == 1 -> Icons.Rounded.Search
+                            else -> Icons.Outlined.Search
+                        },
+                        label = searchText,
+                        selected = activeIndex == 1,
+                        activeTint = activeTint,
+                        idleTint = idleTint,
+                        testTag = "nav_search_button",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSearch()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // 2: Tab (badge count + long-press opens Private tab)
+                    LiquidTabSlot(
+                        count = openPagesCount,
+                        selected = activeIndex == 2,
+                        isPrivate = isPrivate,
+                        activeTint = activeTint,
+                        idleTint = idleTint,
+                        label = stringResource(R.string.nav_tab),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onOpenPages()
+                        },
+                        onLongClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onLongPressTabPrivate()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    // 3: Menu
+                    LiquidBarSlot(
+                        icon = if (activeIndex == 3) Icons.Rounded.Menu else Icons.Outlined.Menu,
+                        label = stringResource(R.string.nav_menu),
+                        selected = activeIndex == 3,
+                        activeTint = activeTint,
+                        idleTint = idleTint,
+                        testTag = "nav_more_button",
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onMore()
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CapsuleNavItem(
+private fun LiquidBarSlot(
     icon: ImageVector,
     label: String,
     selected: Boolean,
-    enabled: Boolean,
     activeTint: Color,
-    inactiveTint: Color,
-    disabledTint: Color,
-    onClick: () -> Unit,
+    idleTint: Color,
     testTag: String,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.92f else if (selected) 1.03f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.65f,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "capsule_item_scale"
-    )
-    val tint by animateColorAsState(
-        targetValue = when {
-            selected -> activeTint
-            enabled -> inactiveTint
-            else -> disabledTint
-        },
-        animationSpec = tween(180),
-        label = "capsule_item_tint"
-    )
-
+    val tint = if (selected) activeTint else idleTint
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxHeight()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
+            .clip(RoundedCornerShape(26.dp))
+            .combinedClickable(
+                interactionSource = interaction,
                 indication = null,
                 onClick = onClick
             )
@@ -298,106 +416,78 @@ private fun CapsuleNavItem(
             tint = tint,
             modifier = Modifier.size(22.dp)
         )
-        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.5.sp,
-                lineHeight = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
             color = tint,
             maxLines = 1,
-            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun CapsuleOpenPagesItem(
-    label: String,
+private fun LiquidTabSlot(
     count: Int,
     selected: Boolean,
+    isPrivate: Boolean,
     activeTint: Color,
-    inactiveTint: Color,
+    idleTint: Color,
+    label: String,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.92f else if (selected) 1.03f else 1f,
-        animationSpec = spring(
-            dampingRatio = 0.65f,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "capsule_pages_scale"
-    )
-    val tint by animateColorAsState(
-        targetValue = if (selected) activeTint else inactiveTint,
-        animationSpec = tween(180),
-        label = "capsule_pages_tint"
-    )
-
+    val tint = if (selected) activeTint else idleTint
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = modifier
             .fillMaxHeight()
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
-            .clip(RoundedCornerShape(999.dp))
-            .clickable(
-                interactionSource = interactionSource,
+            .clip(RoundedCornerShape(26.dp))
+            .combinedClickable(
+                interactionSource = interaction,
                 indication = null,
-                onClick = onClick
+                onClick = onClick,
+                onLongClick = onLongClick
             )
             .padding(horizontal = 4.dp)
-            .testTag("nav_pages")
+            .testTag("nav_pages_button")
     ) {
-        Surface(
-            shape = RoundedCornerShape(6.dp),
-            color = Color.Transparent,
-            border = BorderStroke(1.8.dp, tint),
-            modifier = Modifier.size(21.dp)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(23.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .border(
+                    width = if (selected) 2.dp else 1.7.dp,
+                    color = tint,
+                    shape = RoundedCornerShape(7.dp)
+                )
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                AnimatedContent(
-                    targetState = if (count > 99) "99+" else count.toString(),
-                    transitionSpec = {
-                        (fadeIn(tween(150)) + scaleIn(initialScale = 0.7f, animationSpec = spring(stiffness = Spring.StiffnessMedium)))
-                            .togetherWith(fadeOut(tween(120)) + scaleOut(targetScale = 0.7f))
-                    },
-                    label = "tab_count_anim"
-                ) { text ->
-                    Text(
-                        text = text,
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontSize = 11.sp,
-                            lineHeight = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = tint,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-            }
+            Text(
+                text = if (count > 99) "99+" else count.toString(),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.ExtraBold
+                ),
+                color = if (isPrivate && selected) activeTint else tint,
+                maxLines = 1
+            )
         }
-        Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium.copy(
+            style = MaterialTheme.typography.labelSmall.copy(
                 fontSize = 11.5.sp,
-                lineHeight = 14.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
             ),
             color = tint,
             maxLines = 1,
-            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }

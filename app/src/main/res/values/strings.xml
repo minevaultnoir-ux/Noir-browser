@@ -166,4 +166,131 @@
     <string name="more_section_quick">Quick controls</string>
     <string name="more_section_library">Library</string>
     <string name="more_section_display">Privacy &amp; display</string>
+
+    <!-- Liquid bar & Search -->
+    <string name="nav_search">Search</string>
+    <string name="nav_tab">Tab</string>
+    <string name="nav_menu">Menu</string>
+    <string name="search_paste">Paste</string>
+    <string name="search_clear">Clear</string>
+    <string name="search_open_copied">Open copied link</string>
+
+    <!-- Spaces / Multi-profile -->
+    <string name="spaces_title">Spaces</string>
+    <string name="spaces_add">New space</string>
+    <string name="spaces_edit">Edit space</string>
+    <string name="spaces_name_label">Space name</string>
+    <string name="spaces_note_label">Note (e.g. account email)</string>
+    <string name="spaces_color_label">Color</string>
+    <string name="spaces_delete_title">Delete space?</string>
+    <string name="spaces_delete_desc">All tabs, logins and cookies in \"%1$s\" will be removed.</string>
+    <string name="spaces_multi_unsupported">Multi-profile is not supported by your phone\'s Android System WebView. Separate logins cannot be guaranteed until WebView is updated.</string>
+    <string name="spaces_default_note">Default profile</string>
+    <string name="spaces_active_label">Active</string>
+
+    <!-- Tabs: Pin, Close all, Undo, Closed tabs, Split Screen -->
+    <string name="tab_pin">Pin tab</string>
+    <string name="tab_unpin">Unpin tab</string>
+    <string name="tab_pinned_badge">Pinned</string>
+    <string name="tab_close_all">Close all</string>
+    <string name="tab_closed_undo">Closed \"%1$s\"</string>
+    <string name="tab_undo_action">Undo</string>
+    <string name="closed_tabs_title">Recently closed</string>
+    <string name="closed_tabs_empty">No recently closed tabs</string>
+    <string name="closed_tabs_reopen">Reopen</string>
+    <string name="split_screen_title">Split screen</string>
+    <string name="split_screen_swap">Swap</string>
+    <string name="split_screen_exit">Exit split</string>
+    <string name="split_screen_pick_second">Open in split screen</string>
+
+    <!-- Wallpaper & Shortcuts -->
+    <string name="settings_wallpaper_title">Home wallpaper</string>
+    <string name="settings_wallpaper_pick">Choose from gallery</string>
+    <string name="settings_wallpaper_reset">Use default</string>
+    <string name="shortcut_move_left">Move left</string>
+    <string name="shortcut_move_right">Move right</string>
+
+    <!-- Downloads v2 -->
+    <string name="downloads_tab_active">Active</string>
+    <string name="downloads_tab_completed">Completed</string>
+    <string name="downloads_search_hint">Search downloads</string>
+    <string name="downloads_sort_date">Newest</string>
+    <string name="downloads_sort_name">Name</string>
+    <string name="downloads_sort_size">Size</string>
+    <string name="download_pause">Pause</string>
+    <string name="download_resume">Resume</string>
+    <string name="download_retry">Retry</string>
+    <string name="download_cancel">Cancel</string>
+    <string name="download_rename">Rename</string>
+    <string name="download_delete">Delete</string>
+    <string name="download_install_apk">Install APK</string>
+    <string name="download_install_perm_needed">Allow installing unknown apps, then tap Install again.</string>
+    <string name="download_resume_unsupported">Server does not support resume — restarting download.</string>
+    <string name="download_status_cancelled">Cancelled</string>
+    <string name="download_rename_title">Rename file</string>
+    <string name="download_rename_label">File name</string>
+
+    <!-- Browsing tools -->
+    <string name="more_find_title">Find in page</string>
+    <string name="find_placeholder">Find text…</string>
+    <string name="find_no_match">0/0</string>
+    <string name="more_text_zoom_title">Text size</string>
+    <string name="more_save_offline_title">Save offline</string>
+    <string name="more_offline_pages_title">Offline pages</string>
+    <string name="offline_saved_ok">Saved for offline reading</string>
+    <string name="offline_save_failed">Could not save page offline</string>
+    <string name="offline_empty">No offline pages yet</string>
+    <string name="more_qr_title">QR share</string>
+    <string name="qr_share_desc">Only the page link is shared — never cookies or logins.</string>
+    <string name="more_adblock_site_title">Ad block (this site)</string>
+    <string name="more_desktop_site_title">Desktop (this site)</string>
+    <string name="more_usage_title">Usage stats</string>
+    <string name="exit_confirm_title">Exit Noir Browser?</string>
+    <string name="exit_confirm_desc">Your open tabs and session are saved automatically.</string>
+    <string name="exit_confirm_button">Exit</string>
+    <string name="no_internet_auto_reload">Waiting for internet — will reload automatically</string>
+
+    <!-- Media / Fullscreen -->
+    <string name="media_background_playing">Background playback active</string>
+    <string name="media_stop">Stop</string>
+    <string name="video_brightness">Brightness</string>
+    <string name="video_volume">Volume</string>
+    <string name="video_seek_back">-10s</string>
+    <string name="video_seek_forward">+10s</string>
+
+    <!-- Security & Permissions -->
+    <string name="safebrowsing_title">Warning: Unsafe website</string>
+    <string name="safebrowsing_desc">Google Safe Browsing flagged %1$s as potentially dangerous. Do you want to go back or continue?</string>
+    <string name="safebrowsing_go_back">Go back</string>
+    <string name="safebrowsing_continue">Continue anyway</string>
+    <string name="perm_prompt_title">Allow %1$s access?</string>
+    <string name="perm_camera">Camera</string>
+    <string name="perm_mic">Microphone</string>
+    <string name="perm_both">Camera &amp; Microphone</string>
+    <string name="perm_remember">Remember for this site</string>
+    <string name="perm_allow">Allow</string>
+    <string name="perm_block">Block</string>
+    <string name="settings_site_permissions_title">Site permissions</string>
+    <string name="settings_site_permissions_desc">Manage Camera &amp; Microphone choices per website</string>
+    <string name="site_permissions_empty">No site permissions saved yet</string>
+    <string name="site_perm_ask">Ask</string>
+
+    <!-- AdBlocker update, Storage & Usage Stats -->
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_section_general">General</string>
+    <string name="settings_section_security">Security &amp; permissions</string>
+    <string name="settings_section_storage">Storage &amp; stats</string>
+    <string name="settings_adblock_update">Update filter list</string>
+    <string name="settings_adblock_updating">Updating…</string>
+    <string name="settings_adblock_rules">%1$d rules loaded</string>
+    <string name="settings_adblock_updated">Updated %1$d ad-block rules</string>
+    <string name="settings_adblock_update_fail">Could not update filter list</string>
+    <string name="settings_clear_cache_title">Clear cache only</string>
+    <string name="settings_clear_cache_desc">Frees space while keeping all logins &amp; cookies</string>
+    <string name="msg_cache_cleared">Cache cleared — logins kept</string>
+    <string name="usage_today">Today</string>
+    <string name="usage_month">This month</string>
+    <string name="usage_data_used">Est. data used</string>
+    <string name="usage_ads_blocked">Ads blocked</string>
+    <string name="usage_disclaimer">Data usage is an estimate from page requests and downloads.</string>
 </resources>

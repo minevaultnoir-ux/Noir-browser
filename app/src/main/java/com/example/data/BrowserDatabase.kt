@@ -12,9 +12,15 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ShortcutEntity::class,
         BookmarkEntity::class,
         HistoryEntity::class,
-        DownloadEntity::class
+        DownloadEntity::class,
+        ProjectSpaceEntity::class,
+        SavedTabEntity::class,
+        ClosedTabEntity::class,
+        OfflinePageEntity::class,
+        SiteSettingEntity::class,
+        UsageDailyEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class BrowserDatabase : RoomDatabase() {
@@ -22,6 +28,12 @@ abstract class BrowserDatabase : RoomDatabase() {
     abstract fun bookmarkDao(): BookmarkDao
     abstract fun historyDao(): HistoryDao
     abstract fun downloadDao(): DownloadDao
+    abstract fun spaceDao(): SpaceDao
+    abstract fun savedTabDao(): SavedTabDao
+    abstract fun closedTabDao(): ClosedTabDao
+    abstract fun offlinePageDao(): OfflinePageDao
+    abstract fun siteSettingDao(): SiteSettingDao
+    abstract fun usageDao(): UsageDao
 
     companion object {
         @Volatile
@@ -35,6 +47,92 @@ abstract class BrowserDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE downloads ADD COLUMN totalBytes INTEGER NOT NULL DEFAULT -1")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN downloadedBytes INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN speedBytesPerSec INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN localPath TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN errorMessage TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN supportsResume INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN etag TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE downloads ADD COLUMN spaceId TEXT NOT NULL DEFAULT 'default'")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS project_spaces (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        name TEXT NOT NULL,
+                        colorHex INTEGER NOT NULL,
+                        profileName TEXT NOT NULL,
+                        note TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS saved_tabs (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        spaceId TEXT NOT NULL,
+                        url TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        isPrivate INTEGER NOT NULL,
+                        isPinned INTEGER NOT NULL,
+                        scrollY INTEGER NOT NULL,
+                        sortOrder INTEGER NOT NULL,
+                        lastUsedAt INTEGER NOT NULL,
+                        statePath TEXT NOT NULL,
+                        groupName TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS closed_tabs (
+                        id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        spaceId TEXT NOT NULL,
+                        url TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        closedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS offline_pages (
+                        id TEXT NOT NULL PRIMARY KEY,
+                        url TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        filePath TEXT NOT NULL,
+                        sizeBytes INTEGER NOT NULL,
+                        savedAt INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS site_settings (
+                        host TEXT NOT NULL PRIMARY KEY,
+                        desktopSite INTEGER,
+                        adBlockEnabled INTEGER,
+                        cameraAllowed INTEGER,
+                        micAllowed INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS usage_daily (
+                        dayKey TEXT NOT NULL PRIMARY KEY,
+                        bytesUsed INTEGER NOT NULL,
+                        adsBlocked INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): BrowserDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -42,7 +140,7 @@ abstract class BrowserDatabase : RoomDatabase() {
                     BrowserDatabase::class.java,
                     "poth_browser.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { INSTANCE = it }
             }
