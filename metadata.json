@@ -1,6 +1,6 @@
 {
-  "name": "Noir Browser",
-  "description": "A very lightweight, fast, simple personal Android browser in Bangla and English with clean shortcuts, tabs, desktop site toggle, Google Translate to Bangla, ad blocker, data saver, private browsing, and fingerprint app lock.",
+  "name": "Vela",
+  "description": "A clean, fast Safari-inspired Android browser with floating bottom navigation, Start Page, tab groups, private browsing, reader mode, content shield, downloads manager, and light/dark themes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

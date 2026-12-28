@@ -1,368 +1,208 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Noir Browser</string>
-    <string name="app_name_display">Noir Browser</string>
-    <string name="app_tagline">Simple, fast &amp; lightweight browser</string>
+    <string name="app_name">Vela</string>
+    <string name="start_greeting_title">Vela</string>
+    <string name="private_browsing_title">Private Browsing</string>
+    <string name="private_browsing_subtitle">Pages, history, and cookies stay separate and clear when closed.</string>
 
-    <!-- Language switcher -->
-    <string name="lang_switch_button">বাংলা</string>
-    <string name="cd_switch_language">Switch language</string>
-
-    <!-- Home -->
-    <string name="search_placeholder">Type here to search</string>
-    <string name="search_go">Go</string>
-    <string name="shortcuts_title">Shortcuts</string>
-    <string name="shortcuts_hint">Long press to edit or remove</string>
-    <string name="shortcut_google">Google</string>
-    <string name="shortcut_youtube">YouTube</string>
-    <string name="shortcut_facebook">Facebook</string>
-    <string name="shortcut_news">News</string>
-    <string name="shortcut_cricket">Cricket</string>
-    <string name="shortcut_add">Add</string>
-    <string name="private_home_badge">Private browsing is ON</string>
-    <string name="private_home_desc">History will not be saved. Cookies and cache clear when closed.</string>
-
-    <!-- Shortcut dialogs -->
-    <string name="shortcut_add_title">Add shortcut</string>
-    <string name="shortcut_edit_title">Edit shortcut</string>
-    <string name="shortcut_name_label">Name</string>
-    <string name="shortcut_url_label">Website address (URL)</string>
-    <string name="shortcut_save">Save</string>
-    <string name="shortcut_delete">Remove</string>
-    <string name="shortcut_cancel">Cancel</string>
-
-    <!-- Bottom bar -->
+    <!-- Navigation & Address -->
     <string name="nav_back">Back</string>
-    <string name="nav_home">Home</string>
-    <string name="nav_pages">Open pages</string>
-    <string name="nav_more">More</string>
+    <string name="nav_forward">Forward</string>
+    <string name="nav_share">Share</string>
+    <string name="nav_bookmarks">Library</string>
+    <string name="nav_tabs">Tabs</string>
+    <string name="nav_menu">Page menu</string>
+    <string name="nav_home">Start page</string>
+    <string name="nav_new_tab">New tab</string>
+    <string name="address_placeholder">Search or enter website</string>
+    <string name="address_cancel">Cancel</string>
+    <string name="address_clear">Clear</string>
+    <string name="address_voice">Voice search</string>
+    <string name="address_paste_go">Paste and go</string>
+    <string name="address_reload">Reload</string>
+    <string name="address_stop">Stop loading</string>
+    <string name="address_secure">Secure connection</string>
+    <string name="address_not_secure">Not secure</string>
 
-    <!-- Address bar & web page -->
-    <string name="cd_secure_lock">Secure HTTPS connection</string>
-    <string name="cd_insecure_lock">Insecure or blocked connection</string>
-    <string name="cd_reload_page">Reload page</string>
-    <string name="cd_stop_loading">Stop loading</string>
-    <string name="address_edit_title">Web address or search</string>
-    <string name="error_title">Page did not load</string>
-    <string name="error_ssl_title">Security certificate error</string>
-    <string name="error_safe_browsing_title">Warning: Unsafe page</string>
-    <string name="error_retry">Try again</string>
-    <string name="error_open_browser">Open in browser</string>
-    <string name="crash_title">This page stopped unexpectedly</string>
-    <string name="crash_desc">The app is still open. Tap below to reload the page.</string>
-    <string name="external_app_title">Open another app?</string>
-    <string name="external_app_desc">%1$s wants to open a %2$s: link in another app.</string>
-    <string name="external_app_open">Open</string>
+    <!-- Start Page -->
+    <string name="section_favorites">Favorites</string>
+    <string name="section_reading_list">Reading List</string>
+    <string name="section_privacy_report">Privacy Report</string>
+    <string name="section_recent">Recently Visited</string>
+    <string name="privacy_report_summary">%1$d trackers and ads blocked</string>
+    <string name="privacy_report_clean">Vela keeps trackers from profiling you across sites.</string>
+    <string name="favorite_add">Add</string>
+    <string name="favorite_edit">Edit Favorite</string>
+    <string name="favorite_new">Add Favorite</string>
+    <string name="favorite_title_label">Title</string>
+    <string name="favorite_url_label">Website URL</string>
+    <string name="switch_theme_cd">Switch light or dark mode</string>
+    <string name="switch_group_cd">Switch tab group</string>
 
-    <!-- Open pages -->
-    <string name="pages_title">Open pages</string>
-    <string name="pages_empty">No open pages yet</string>
-    <string name="pages_new_button">+ Open new page</string>
-    <string name="pages_close">Close</string>
-    <string name="pages_private_label">Private</string>
-    <string name="pages_new_title">New page</string>
-    <string name="pages_count_format">%1$d open pages</string>
+    <!-- Tabs -->
+    <string name="tabs_title">Tabs</string>
+    <string name="tabs_done">Done</string>
+    <string name="tabs_private">Private</string>
+    <string name="tabs_groups">Tab Groups</string>
+    <string name="tabs_pinned">Pinned</string>
+    <string name="tabs_new_group">New Group</string>
+    <string name="tabs_rename_group">Rename</string>
+    <string name="tabs_delete_group">Delete Group</string>
+    <string name="tabs_delete_group_confirm">Delete “%1$s” and its %2$d tab(s)?</string>
+    <string name="tabs_close_all">Close All</string>
+    <string name="tabs_close_all_confirm">Close all unpinned tabs in this group?</string>
+    <string name="tabs_pin">Pin Tab</string>
+    <string name="tabs_unpin">Unpin Tab</string>
+    <string name="tabs_copy_link">Copy Link</string>
+    <string name="tabs_move_group">Move to Group</string>
+    <string name="tabs_close">Close Tab</string>
+    <string name="tabs_closed_undo">Tab closed</string>
+    <string name="tabs_undo">Undo</string>
+    <string name="tabs_empty_title">No open tabs</string>
+    <string name="tabs_empty_subtitle">Tap + to start browsing in this group.</string>
+    <string name="group_default">Start</string>
+    <string name="group_name_label">Group name</string>
 
-    <!-- More menu (exact requested order) -->
-    <string name="more_title">More</string>
-    <string name="more_desktop_title">Desktop site</string>
-    <string name="more_desktop_desc">View websites in computer layout</string>
-    <string name="more_translate_title">Translate to Bangla</string>
-    <string name="more_translate_desc">Open current page in Google Translate</string>
-    <string name="more_save_title">Save page</string>
-    <string name="more_save_desc">Bookmark and view saved pages</string>
-    <string name="more_downloads_title">Downloads</string>
-    <string name="more_downloads_desc">Files downloaded with Android DownloadManager</string>
-    <string name="more_history_title">History</string>
-    <string name="more_history_desc">Pages you visited earlier</string>
-    <string name="more_private_title">Private browsing</string>
-    <string name="more_private_desc">No history saved; clears cookies &amp; cache on close</string>
-    <string name="more_night_title">Night mode</string>
-    <string name="more_night_desc">Soft dark colors for comfortable night reading</string>
-    <string name="more_settings_title">Settings</string>
-    <string name="more_settings_desc">Ad block, data saver, app lock, language &amp; search</string>
+    <!-- Page Menu -->
+    <string name="menu_reader_mode">Show Reader</string>
+    <string name="menu_find_in_page">Find on Page</string>
+    <string name="menu_desktop_site">Request Desktop Site</string>
+    <string name="menu_mobile_site">Request Mobile Site</string>
+    <string name="menu_translate">Translate Page</string>
+    <string name="menu_listen">Listen to Page</string>
+    <string name="menu_listen_stop">Stop Listening</string>
+    <string name="menu_save_reading">Add to Reading List</string>
+    <string name="menu_add_bookmark">Add Bookmark</string>
+    <string name="menu_add_home">Add to Home Screen</string>
+    <string name="menu_screenshot">Capture Screenshot</string>
+    <string name="menu_save_pdf">Save as PDF</string>
+    <string name="menu_shield">Content Shield</string>
+    <string name="menu_shield_on">Shield Active</string>
+    <string name="menu_shield_off">Shield Paused</string>
+    <string name="menu_downloads">Downloads</string>
+    <string name="menu_settings">Settings</string>
+    <string name="menu_dark_mode">Dark Mode</string>
+    <string name="menu_light_mode">Light Mode</string>
+    <string name="menu_text_size">Text Size</string>
 
-    <!-- Saved pages / History / Downloads -->
-    <string name="saved_title">Saved pages</string>
-    <string name="saved_add_current">Save current page</string>
-    <string name="saved_already">This page is already saved</string>
-    <string name="saved_empty">No saved pages yet</string>
-    <string name="history_title">History</string>
-    <string name="history_clear_all">Clear all</string>
-    <string name="history_empty">No history yet</string>
+    <!-- Library -->
+    <string name="library_title">Library</string>
+    <string name="library_bookmarks">Bookmarks</string>
+    <string name="library_reading">Reading List</string>
+    <string name="library_history">History</string>
+    <string name="library_search_hint">Search library…</string>
+    <string name="library_clear_history">Clear</string>
+    <string name="library_empty_bookmarks">No bookmarks yet</string>
+    <string name="library_empty_reading">Articles you save appear here</string>
+    <string name="library_empty_history">No browsing history</string>
+    <string name="bookmark_folder_label">Folder</string>
+    <string name="bookmark_folder_general">Bookmarks</string>
+
+    <!-- Reader -->
+    <string name="reader_title">Reader</string>
+    <string name="reader_unavailable">Reader view is not available for this page</string>
+    <string name="reader_theme_light">Light</string>
+    <string name="reader_theme_sepia">Sepia</string>
+    <string name="reader_theme_dark">Dark</string>
+
+    <!-- Find on Page -->
+    <string name="find_placeholder">Find on page…</string>
+    <string name="find_prev">Previous match</string>
+    <string name="find_next">Next match</string>
+    <string name="find_done">Done</string>
+
+    <!-- Downloads -->
     <string name="downloads_title">Downloads</string>
     <string name="downloads_empty">No downloads yet</string>
-    <string name="downloads_open_system">Open phone Downloads app</string>
-    <string name="download_started">Download started: %1$s</string>
-    <string name="download_blocked_http">Blocked insecure HTTP download</string>
-    <string name="download_failed">Could not start download</string>
+    <string name="downloads_pause">Pause</string>
+    <string name="downloads_resume">Resume</string>
+    <string name="downloads_retry">Retry</string>
+    <string name="downloads_cancel">Cancel</string>
+    <string name="downloads_open">Open</string>
+    <string name="downloads_share">Share</string>
+    <string name="downloads_delete">Delete</string>
+    <string name="downloads_status_done">Completed</string>
+    <string name="downloads_status_paused">Paused</string>
+    <string name="downloads_status_failed">Failed</string>
+    <string name="downloads_status_canceled">Canceled</string>
 
     <!-- Settings -->
     <string name="settings_title">Settings</string>
-    <string name="settings_adblock_title">Ad block</string>
-    <string name="settings_adblock_desc">Blocks a small local list of ad &amp; tracker domains (YouTube video ads may still appear)</string>
-    <string name="settings_datasaver_title">Data saver</string>
-    <string name="settings_datasaver_desc">Do not load website images to save mobile data</string>
-    <string name="settings_applock_title">App lock (Fingerprint)</string>
-    <string name="settings_applock_desc">Ask for fingerprint or screen lock when opening</string>
-    <string name="settings_clear_title">Clear data</string>
-    <string name="settings_clear_desc">Remove history, cookies, cache and temporary data</string>
-    <string name="settings_search_title">Default search engine</string>
-    <string name="settings_search_google">Google</string>
-    <string name="settings_search_duckduckgo">DuckDuckGo</string>
-    <string name="settings_search_bing">Bing</string>
-
-    <!-- App lock -->
-    <string name="lock_title">Noir Browser is locked</string>
-    <string name="lock_desc">Use your fingerprint or phone lock to open</string>
-    <string name="lock_button">Unlock</string>
-    <string name="lock_unavailable">No screen lock or fingerprint is set on this phone</string>
-
-    <!-- Clear data dialog -->
-    <string name="clear_dialog_title">Clear all browsing data?</string>
-    <string name="clear_dialog_desc">History, cookies, cache and temporary web data will be cleared. Shortcuts and saved pages remain.</string>
-    <string name="clear_dialog_confirm">Clear data</string>
-
-    <!-- Feedback toasts -->
-    <string name="msg_page_saved">Page saved</string>
-    <string name="msg_page_removed">Removed from saved pages</string>
-    <string name="msg_data_cleared">Browsing data cleared</string>
-    <string name="msg_history_cleared">History cleared</string>
-    <string name="msg_private_on">Private browsing turned ON</string>
-    <string name="msg_private_off">Private browsing OFF — cookies &amp; cache cleared</string>
-    <string name="msg_open_page_first">Open a web page first</string>
-    <string name="msg_popup_blocked">Popup blocked</string>
-    <string name="msg_close">Close</string>
-    <string name="msg_no_app">No app found for this action</string>
-    <string name="cd_forward_page">Go forward</string>
-    <string name="error_no_internet_title">No internet connection</string>
-    <string name="error_timeout_title">Connection timed out</string>
-    <string name="error_host_title">Website not found</string>
-    <string name="download_completed">Download complete: %1$s</string>
-    <string name="download_duplicate">This download is already starting</string>
-    <string name="download_status_running">Downloading…</string>
-    <string name="download_status_paused">Paused</string>
-    <string name="download_status_success">Completed</string>
-    <string name="download_status_failed">Failed</string>
-    <string name="download_open">Open</string>
-    <string name="download_share">Share</string>
-    <string name="download_file_missing">File not found or deleted</string>
-    <string name="settings_language_title">Language</string>
-    <string name="settings_language_english">English (Default)</string>
-    <string name="settings_language_bangla">বাংলা (Bangla)</string>
-    <string name="error_startup_title">Could not open Home</string>
-    <string name="error_startup_default">Could not initialize browser.</string>
-    <string name="error_startup_retry">Retry</string>
-    <string name="bookmarks_bar_title">Saved</string>
-    <string name="suggestions_title">Suggestions</string>
-    <string name="cd_close_tab">Close tab</string>
-    <string name="media_now_playing">Playing media</string>
-    <string name="media_paused">Media paused</string>
-    <string name="cd_media_play">Play</string>
-    <string name="cd_media_pause">Pause</string>
-    <string name="cd_media_mute">Mute</string>
-    <string name="cd_media_unmute">Unmute</string>
-    <string name="cd_media_dismiss">Hide media controls</string>
-    <string name="settings_section_browsing">Browsing &amp; privacy</string>
-    <string name="more_section_quick">Quick controls</string>
-    <string name="more_section_library">Library</string>
-    <string name="more_section_display">Privacy &amp; display</string>
-
-    <!-- Liquid bar & Search -->
-    <string name="nav_search">Search</string>
-    <string name="nav_tab">Tab</string>
-    <string name="nav_menu">Menu</string>
-    <string name="search_paste">Paste</string>
-    <string name="search_clear">Clear</string>
-    <string name="search_open_copied">Open copied link</string>
-
-    <!-- Spaces / Multi-profile -->
-    <string name="spaces_title">Spaces</string>
-    <string name="spaces_add">New space</string>
-    <string name="spaces_edit">Edit space</string>
-    <string name="spaces_name_label">Space name</string>
-    <string name="spaces_note_label">Note (e.g. account email)</string>
-    <string name="spaces_color_label">Color</string>
-    <string name="spaces_delete_title">Delete space?</string>
-    <string name="spaces_delete_desc">All tabs, logins and cookies in \"%1$s\" will be removed.</string>
-    <string name="spaces_multi_unsupported">Multi-profile is not supported by your phone\'s Android System WebView. Separate logins cannot be guaranteed until WebView is updated.</string>
-    <string name="spaces_default_note">Default profile</string>
-    <string name="spaces_active_label">Active</string>
-
-    <!-- Tabs: Pin, Close all, Undo, Closed tabs, Split Screen -->
-    <string name="tab_pin">Pin tab</string>
-    <string name="tab_unpin">Unpin tab</string>
-    <string name="tab_pinned_badge">Pinned</string>
-    <string name="tab_close_all">Close all</string>
-    <string name="tab_closed_undo">Closed \"%1$s\"</string>
-    <string name="tab_undo_action">Undo</string>
-    <string name="closed_tabs_title">Recently closed</string>
-    <string name="closed_tabs_empty">No recently closed tabs</string>
-    <string name="closed_tabs_reopen">Reopen</string>
-    <string name="split_screen_title">Split screen</string>
-    <string name="split_screen_swap">Swap</string>
-    <string name="split_screen_exit">Exit split</string>
-    <string name="split_screen_pick_second">Open in split screen</string>
-
-    <!-- Wallpaper & Shortcuts -->
-    <string name="settings_wallpaper_title">Home wallpaper</string>
-    <string name="settings_wallpaper_pick">Choose from gallery</string>
-    <string name="settings_wallpaper_reset">Use default</string>
-    <string name="shortcut_move_left">Move left</string>
-    <string name="shortcut_move_right">Move right</string>
-
-    <!-- Downloads v2 -->
-    <string name="downloads_tab_active">Active</string>
-    <string name="downloads_tab_completed">Completed</string>
-    <string name="downloads_search_hint">Search downloads</string>
-    <string name="downloads_sort_date">Newest</string>
-    <string name="downloads_sort_name">Name</string>
-    <string name="downloads_sort_size">Size</string>
-    <string name="download_pause">Pause</string>
-    <string name="download_resume">Resume</string>
-    <string name="download_retry">Retry</string>
-    <string name="download_cancel">Cancel</string>
-    <string name="download_rename">Rename</string>
-    <string name="download_delete">Delete</string>
-    <string name="download_install_apk">Install APK</string>
-    <string name="download_install_perm_needed">Allow installing unknown apps, then tap Install again.</string>
-    <string name="download_resume_unsupported">Server does not support resume — restarting download.</string>
-    <string name="download_status_cancelled">Cancelled</string>
-    <string name="download_rename_title">Rename file</string>
-    <string name="download_rename_label">File name</string>
-
-    <!-- Browsing tools -->
-    <string name="more_find_title">Find in page</string>
-    <string name="find_placeholder">Find text…</string>
-    <string name="find_no_match">0/0</string>
-    <string name="more_text_zoom_title">Text size</string>
-    <string name="more_save_offline_title">Save offline</string>
-    <string name="more_offline_pages_title">Offline pages</string>
-    <string name="offline_saved_ok">Saved for offline reading</string>
-    <string name="offline_save_failed">Could not save page offline</string>
-    <string name="offline_empty">No offline pages yet</string>
-    <string name="more_qr_title">QR share</string>
-    <string name="qr_share_desc">Only the page link is shared — never cookies or logins.</string>
-    <string name="more_adblock_site_title">Ad block (this site)</string>
-    <string name="more_desktop_site_title">Desktop (this site)</string>
-    <string name="more_usage_title">Usage stats</string>
-    <string name="exit_confirm_title">Exit Noir Browser?</string>
-    <string name="exit_confirm_desc">Your open tabs and session are saved automatically.</string>
-    <string name="exit_confirm_button">Exit</string>
-    <string name="no_internet_auto_reload">Waiting for internet — will reload automatically</string>
-
-    <!-- Media / Fullscreen -->
-    <string name="media_background_playing">Background playback active</string>
-    <string name="media_stop">Stop</string>
-    <string name="video_brightness">Brightness</string>
-    <string name="video_volume">Volume</string>
-    <string name="video_seek_back">-10s</string>
-    <string name="video_seek_forward">+10s</string>
-
-    <!-- Security & Permissions -->
-    <string name="safebrowsing_title">Warning: Unsafe website</string>
-    <string name="safebrowsing_desc">Google Safe Browsing flagged %1$s as potentially dangerous. Do you want to go back or continue?</string>
-    <string name="safebrowsing_go_back">Go back</string>
-    <string name="safebrowsing_continue">Continue anyway</string>
-    <string name="perm_prompt_title">Allow %1$s access?</string>
-    <string name="perm_camera">Camera</string>
-    <string name="perm_mic">Microphone</string>
-    <string name="perm_both">Camera &amp; Microphone</string>
-    <string name="perm_remember">Remember for this site</string>
-    <string name="perm_allow">Allow</string>
-    <string name="perm_block">Block</string>
-    <string name="settings_site_permissions_title">Site permissions</string>
-    <string name="settings_site_permissions_desc">Manage Camera &amp; Microphone choices per website</string>
-    <string name="site_permissions_empty">No site permissions saved yet</string>
-    <string name="site_perm_ask">Ask</string>
-
-    <!-- AdBlocker update, Storage & Usage Stats -->
-    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_appearance">Theme</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_system">System</string>
+    <string name="settings_wallpaper">Start Page Wallpaper</string>
+    <string name="settings_wallpaper_pick">Choose Photo</string>
+    <string name="settings_wallpaper_reset">Default</string>
     <string name="settings_section_general">General</string>
-    <string name="settings_section_security">Security &amp; permissions</string>
-    <string name="settings_section_storage">Storage &amp; stats</string>
-    <string name="settings_adblock_update">Update filter list</string>
-    <string name="settings_adblock_updating">Updating…</string>
-    <string name="settings_adblock_rules">%1$d rules loaded</string>
-    <string name="settings_adblock_updated">Updated %1$d ad-block rules</string>
-    <string name="settings_adblock_update_fail">Could not update filter list</string>
-    <string name="settings_clear_cache_title">Clear cache only</string>
-    <string name="settings_clear_cache_desc">Frees space while keeping all logins &amp; cookies</string>
-    <string name="msg_cache_cleared">Cache cleared — logins kept</string>
-    <string name="usage_today">Today</string>
-    <string name="usage_month">This month</string>
-    <string name="usage_data_used">Est. data used</string>
-    <string name="usage_ads_blocked">Ads blocked</string>
-    <string name="usage_disclaimer">Data usage is an estimate from page requests and downloads.</string>
+    <string name="settings_search_engine">Search Engine</string>
+    <string name="settings_desktop_default">Request Desktop Website</string>
+    <string name="settings_text_zoom">Default Page Zoom</string>
+    <string name="settings_auto_close">Close Tabs Automatically</string>
+    <string name="auto_close_manual">Manually</string>
+    <string name="auto_close_day">After One Day</string>
+    <string name="auto_close_week">After One Week</string>
+    <string name="auto_close_month">After One Month</string>
+    <string name="settings_default_browser">Default Browser App</string>
+    <string name="settings_default_browser_sub">Open web links in Vela</string>
+    <string name="settings_section_privacy">Privacy &amp; Security</string>
+    <string name="settings_shield_title">Content Shield</string>
+    <string name="settings_shield_sub">Block known trackers and intrusive ads</string>
+    <string name="settings_app_lock">Require Lock to Open Vela</string>
+    <string name="settings_clear_data">Clear History &amp; Website Data</string>
+    <string name="settings_clear_data_title">Clear Website Data?</string>
+    <string name="settings_clear_data_body">Clears browsing history, cache, and cookies. Bookmarks and favorites stay safe.</string>
+    <string name="settings_section_about">About</string>
+    <string name="settings_version">Version 1.0</string>
+    <string name="settings_stats">Blocked %1$d trackers · %2$s downloaded</string>
 
-    <!-- Safari Rebuild Additions -->
-    <string name="address_not_secure">Not secure</string>
-    <string name="search_paste_and_go">Paste and go</string>
-    <string name="search_voice">Voice search</string>
-    <string name="favourites_title">Favourites</string>
-    <string name="tabs_group_all">All</string>
-    <string name="tabs_groups_title">Tab groups</string>
-    <string name="tabs_group_name_hint">Group name</string>
-    <string name="tabs_groups_empty">No tab groups yet</string>
-    <string name="tabs_group_none">No group</string>
-    <string name="tabs_group_delete_title">Delete tab group?</string>
-    <string name="tabs_group_delete_desc">Tabs in \"%1$s\" will stay open without a group.</string>
-    <string name="tabs_close_all_confirm_title">Close all unpinned tabs?</string>
-    <string name="tabs_close_all_confirm_desc">Pinned tabs will stay open. Closed tabs can be reopened from Recently closed.</string>
-    <string name="tab_move_to_group">Move to group</string>
-    <string name="link_copy">Copy link</string>
-    <string name="link_open">Open</string>
-    <string name="link_open_background">Open in background</string>
-    <string name="link_open_private">Open in Private</string>
-    <string name="menu_section_page_tools">Page tools</string>
-    <string name="more_reader_title">Reader mode</string>
-    <string name="more_listen_title">Listen to page</string>
-    <string name="more_listen_stop">Stop reading</string>
-    <string name="more_translate_bn">Translate BN</string>
-    <string name="more_translate_en">Translate EN</string>
-    <string name="more_screenshot_visible">Screenshot</string>
-    <string name="more_screenshot_full">Full page shot</string>
-    <string name="more_save_pdf">Save PDF</string>
-    <string name="more_hide_items">Hide items</string>
-    <string name="more_add_home_screen">Home screen</string>
-    <string name="passwords_title">Passwords</string>
-    <string name="passwords_note">Encrypted with Android Keystore AES-256-GCM. View requires fingerprint or device lock.</string>
-    <string name="passwords_locked_desc">Unlock with fingerprint or screen lock to view saved passwords.</string>
-    <string name="passwords_empty">No saved passwords yet</string>
-    <string name="passwords_toggle_reveal">Show or hide password</string>
-    <string name="passwords_autofill">Autofill on this page</string>
-    <string name="password_save_title">Save password?</string>
-    <string name="password_save_desc">Save login for %1$s (%2$s) encrypted in Noir Browser?</string>
-    <string name="privacy_report_title">Privacy report</string>
-    <string name="hide_items_banner">Tap distracting items on the page to hide them</string>
-    <string name="hide_items_done">Done</string>
-    <string name="hide_items_reset">Reset</string>
-    <string name="library_search_hint">Search…</string>
-    <string name="bookmark_folder_new">New folder</string>
-    <string name="bookmark_folder_label">Folder</string>
-    <string name="perm_location">Location</string>
-    <string name="settings_appearance_title">Appearance</string>
-    <string name="appearance_system">System</string>
-    <string name="appearance_light">Light</string>
-    <string name="appearance_dark">Dark</string>
-    <string name="cd_switch_theme">Switch light or dark mode</string>
-    <string name="menu_dark_mode">Dark mode</string>
-    <string name="menu_light_mode">Light mode</string>
-    <string name="settings_autoclose_title">Auto-close old tabs</string>
-    <string name="autoclose_never">Never</string>
-    <string name="autoclose_1d">1 day</string>
-    <string name="autoclose_1w">1 week</string>
-    <string name="autoclose_1m">1 month</string>
-    <string name="settings_privatelock_title">Lock Private tabs</string>
-    <string name="settings_privatelock_desc">Ask for fingerprint or screen lock before opening Private tabs</string>
-    <string name="settings_default_browser_title">Default browser</string>
-    <string name="settings_default_browser_desc">Set Noir Browser as your phone\'s default browser</string>
+    <!-- Errors & Prompts -->
+    <string name="error_offline_title">No Internet Connection</string>
+    <string name="error_offline_body">Vela cannot open this page because your device appears offline.</string>
+    <string name="error_page_title">Cannot Open Page</string>
+    <string name="error_crash_title">Page Reload Needed</string>
+    <string name="error_crash_body">This webpage stopped responding. Vela is still running safely.</string>
+    <string name="error_retry">Try Again</string>
+    <string name="ssl_warning_title">Connection Not Private</string>
+    <string name="ssl_warning_body">The certificate for %1$s could not be verified. Vela blocked this page to protect your information.</string>
+    <string name="permission_title">Website Permission</string>
+    <string name="permission_body">%1$s wants to access your %2$s.</string>
+    <string name="perm_camera">camera</string>
+    <string name="perm_mic">microphone</string>
+    <string name="perm_location">location</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_block">Don’t Allow</string>
+    <string name="action_save">Save</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_confirm">Confirm</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_close">Close</string>
+
+    <!-- Feedback -->
     <string name="msg_link_copied">Link copied</string>
-    <string name="msg_screenshot_saved">Screenshot saved</string>
+    <string name="msg_bookmark_saved">Added to Bookmarks</string>
+    <string name="msg_reading_saved">Added to Reading List</string>
+    <string name="msg_history_cleared">History cleared</string>
+    <string name="msg_data_cleared">Website data cleared</string>
+    <string name="msg_screenshot_saved">Screenshot saved to Photos</string>
     <string name="msg_screenshot_failed">Could not save screenshot</string>
-    <string name="msg_pdf_started">Opening PDF print preview</string>
-    <string name="msg_password_saved">Password saved securely</string>
-    <string name="msg_reader_unavailable">No readable article found on this page</string>
-    <string name="msg_shortcut_pinned">Shortcut added to home screen</string>
-    <string name="msg_voice_unavailable">Voice search is not available on this device</string>
-    <string name="msg_tts_unavailable">Text-to-speech is not available on this device</string>
+    <string name="msg_shortcut_added">Added to Home Screen</string>
+    <string name="msg_open_page_first">Open a webpage first</string>
+    <string name="msg_download_started">Download started</string>
+    <string name="msg_no_voice">Voice search unavailable</string>
+    <string name="msg_no_tts">Speech unavailable on this device</string>
+    <string name="msg_no_lock">Set up screen lock in device settings first</string>
+    <string name="msg_pdf_opening">Opening print preview</string>
+    <string name="lock_title">Unlock Vela</string>
+    <string name="lock_subtitle">Authenticate to continue browsing</string>
+    <string name="lock_button">Unlock</string>
+    <string name="exit_confirm_title">Close Vela?</string>
+    <string name="exit_confirm_body">Your open tabs and tab groups are saved.</string>
+    <string name="exit_button">Exit</string>
+    <string name="suggest_open_tab">Open Tab</string>
+    <string name="suggest_bookmark">Bookmark</string>
+    <string name="suggest_history">History</string>
+    <string name="suggest_search">Search</string>
 </resources>
