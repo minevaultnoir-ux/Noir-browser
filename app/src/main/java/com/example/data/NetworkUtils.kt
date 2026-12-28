@@ -25,14 +25,15 @@ object NetworkUtils {
      * Emits true/false as connectivity changes so failed offline pages can auto-reload.
      */
     fun observeConnectivity(context: Context): Flow<Boolean> = callbackFlow {
-        val cm = context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val appCtx = context.applicationContext
+        val cm = appCtx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
         if (cm == null) {
             trySend(false)
             close()
             return@callbackFlow
         }
 
-        trySend(isConnected(context))
+        trySend(isConnected(appCtx))
 
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) {
@@ -40,7 +41,7 @@ object NetworkUtils {
             }
 
             override fun onLost(network: Network) {
-                trySend(isConnected(context))
+                trySend(isConnected(appCtx))
             }
 
             override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {

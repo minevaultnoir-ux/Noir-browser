@@ -330,18 +330,22 @@ private fun SingleWebPane(
             AndroidView(
                 factory = {
                     val wv = provideWebView(tab)
+                    wv.tag = tab.id
                     (wv.parent as? ViewGroup)?.removeView(wv)
                     wv
                 },
                 update = { view ->
-                    val desired = provideWebView(tab)
-                    if (view !== desired) {
-                        val parent = view.parent as? ViewGroup
-                        if (parent != null) {
-                            val idx = parent.indexOfChild(view)
-                            (desired.parent as? ViewGroup)?.removeView(desired)
-                            parent.removeViewAt(idx)
-                            parent.addView(desired, idx)
+                    if (view.tag != tab.id) {
+                        val desired = provideWebView(tab)
+                        desired.tag = tab.id
+                        if (view !== desired) {
+                            val parent = view.parent as? ViewGroup
+                            if (parent != null) {
+                                val idx = parent.indexOfChild(view)
+                                (desired.parent as? ViewGroup)?.removeView(desired)
+                                parent.removeViewAt(idx)
+                                parent.addView(desired, idx)
+                            }
                         }
                     }
                 },

@@ -40,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -94,18 +95,26 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = PothTheme.colors
-    val wallpaperBitmap = remember(wallpaperPath) {
-        if (wallpaperPath.isNotBlank() && File(wallpaperPath).exists()) {
-            runCatching {
-                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                BitmapFactory.decodeFile(wallpaperPath, bounds)
-                var sample = 1
-                val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
-                while (maxDim / sample > 1600) sample *= 2
-                val opts = BitmapFactory.Options().apply { inSampleSize = sample }
-                BitmapFactory.decodeFile(wallpaperPath, opts)?.asImageBitmap()
-            }.getOrNull()
-        } else null
+    val wallpaperBitmap by androidx.compose.runtime.produceState<androidx.compose.ui.graphics.ImageBitmap?>(
+        initialValue = null,
+        key1 = wallpaperPath
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            if (wallpaperPath.isNotBlank() && File(wallpaperPath).exists()) {
+                runCatching {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    BitmapFactory.decodeFile(wallpaperPath, bounds)
+                    var sample = 1
+                    val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                    while (maxDim / sample > 1600) sample *= 2
+                    val opts = BitmapFactory.Options().apply {
+                        inSampleSize = sample
+                        inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                    }
+                    BitmapFactory.decodeFile(wallpaperPath, opts)?.asImageBitmap()
+                }.getOrNull()
+            } else null
+        }
     }
 
     val homeBgBrush = remember(colors.isDark, isPrivate, colors.bg) {
@@ -126,9 +135,10 @@ fun HomeScreen(
     }
 
     Box(modifier = modifier.fillMaxSize().background(homeBgBrush)) {
-        if (wallpaperBitmap != null) {
+        val bmp = wallpaperBitmap
+        if (bmp != null) {
             Image(
-                bitmap = wallpaperBitmap,
+                bitmap = bmp,
                 contentDescription = stringResource(R.string.settings_wallpaper_title),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()

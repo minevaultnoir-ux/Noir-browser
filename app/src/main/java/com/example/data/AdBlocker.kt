@@ -216,11 +216,21 @@ object AdBlocker {
     fun isBlocked(requestUrl: String?, pageHost: String?): Boolean {
         if (requestUrl.isNullOrBlank()) return false
         val reqHost = UrlUtils.extractHost(requestUrl) ?: return false
+        return isBlockedHostForPage(reqHost, pageHost)
+    }
+
+    /**
+     * Fast path for WebView.shouldInterceptRequest where Chromium already parsed request.url.host,
+     * avoiding redundant stripControlChars + Uri.parse allocations on every subresource.
+     */
+    fun isBlockedHostForPage(rawReqHost: String?, pageHost: String?): Boolean {
+        if (rawReqHost.isNullOrBlank()) return false
+        val reqHost = rawReqHost.lowercase(Locale.US).trim('.')
+        if (reqHost.isEmpty() || reqHost in loginAllowHosts) return false
         if (pageHost != null) {
             val cleanPage = pageHost.lowercase(Locale.US).trim('.')
             if (reqHost == cleanPage || cleanPage in loginAllowHosts) return false
         }
-        if (reqHost in loginAllowHosts) return false
         return matches(reqHost)
     }
 

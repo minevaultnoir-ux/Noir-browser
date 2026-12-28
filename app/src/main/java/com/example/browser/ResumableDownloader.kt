@@ -200,6 +200,7 @@ class ResumableDownloader(
                     val candidate = HttpURLConnection::class.java.cast(URL(currentUrl).openConnection())
                         ?: error("Connection failed")
                     candidate.instanceFollowRedirects = false
+                    candidate.useCaches = false
                     candidate.connectTimeout = 15_000
                     candidate.readTimeout = 20_000
                     if (!userAgent.isNullOrBlank()) {
@@ -217,7 +218,7 @@ class ResumableDownloader(
                     }
                     candidate.connect()
                     val code = candidate.responseCode
-                    if (code in listOf(301, 302, 303, 307, 308)) {
+                    if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
                         val loc = candidate.getHeaderField("Location")
                         candidate.disconnect()
                         if (loc.isNullOrBlank()) error("Empty redirect")
@@ -273,16 +274,25 @@ class ResumableDownloader(
                 )
 
                 val raf = RandomAccessFile(destFile, "rw")
+                if (code == HttpURLConnection.HTTP_OK && downloaded == 0L) {
+                    raf.setLength(0L)
+                }
                 raf.seek(downloaded)
-                val buf = ByteArray(16 * 1024)
+                val buf = ByteArray(64 * 1024)
                 var lastReportMs = System.currentTimeMillis()
+                var lastUsageFlushMs = lastReportMs
                 var bytesSinceReport = 0L
+                var bytesSinceUsageFlush = 0L
 
                 activeConn.inputStream.use { input ->
                     raf.use { out ->
                         while (true) {
                             if (cancelFlag.get()) return@launch
                             if (pauseFlag.get()) {
+                                if (bytesSinceUsageFlush > 0L) {
+                                    repository.addUsage(bytesDelta = bytesSinceUsageFlush)
+                                    bytesSinceUsageFlush = 0L
+                                }
                                 repository.updateDownloadProgress(
                                     id, DownloadEntity.STATUS_PAUSED, downloaded, total, 0L,
                                     destFile.absolutePath, "", supportsResume, etag
@@ -295,6 +305,7 @@ class ResumableDownloader(
                             out.write(buf, 0, read)
                             downloaded += read
                             bytesSinceReport += read
+                            bytesSinceUsageFlush += read
 
                             val now = System.currentTimeMillis()
                             if (now - lastReportMs >= 500L) {
@@ -304,18 +315,22 @@ class ResumableDownloader(
                                     id, DownloadEntity.STATUS_RUNNING, downloaded, total, speed,
                                     destFile.absolutePath, "", supportsResume, etag
                                 )
-                                repository.addUsage(bytesDelta = bytesSinceReport)
                                 val pct = if (total > 0L) ((downloaded * 100L) / total).toInt().coerceIn(0, 100) else -1
                                 postNotification(id.toInt(), destFile.name, pct, downloaded, total, false, null)
                                 bytesSinceReport = 0L
                                 lastReportMs = now
                             }
+                            if (now - lastUsageFlushMs >= 1_500L && bytesSinceUsageFlush > 0L) {
+                                repository.addUsage(bytesDelta = bytesSinceUsageFlush)
+                                bytesSinceUsageFlush = 0L
+                                lastUsageFlushMs = now
+                            }
                         }
                     }
                 }
 
-                if (bytesSinceReport > 0L) {
-                    repository.addUsage(bytesDelta = bytesSinceReport)
+                if (bytesSinceUsageFlush > 0L) {
+                    repository.addUsage(bytesDelta = bytesSinceUsageFlush)
                 }
                 val finalTotal = if (total > 0L) total else downloaded
                 repository.updateDownloadProgress(

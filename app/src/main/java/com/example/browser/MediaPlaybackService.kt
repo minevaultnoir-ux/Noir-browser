@@ -28,6 +28,8 @@ class MediaPlaybackService : Service() {
         val action = intent?.action ?: ACTION_START
         when (action) {
             ACTION_STOP -> {
+                lastTitle = null
+                lastPlaying = null
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
@@ -37,6 +39,8 @@ class MediaPlaybackService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_DISMISS -> {
+                lastTitle = null
+                lastPlaying = null
                 sendBroadcast(Intent(BROADCAST_CONTROL).setPackage(packageName).putExtra(EXTRA_CMD, CMD_STOP))
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
@@ -136,7 +140,13 @@ class MediaPlaybackService : Service() {
         const val CMD_TOGGLE = "toggle"
         const val CMD_STOP = "stop"
 
+        @Volatile private var lastTitle: String? = null
+        @Volatile private var lastPlaying: Boolean? = null
+
         fun update(context: Context, title: String, playing: Boolean) {
+            if (lastTitle == title && lastPlaying == playing) return
+            lastTitle = title
+            lastPlaying = playing
             runCatching {
                 val intent = Intent(context, MediaPlaybackService::class.java).apply {
                     action = ACTION_START
@@ -148,6 +158,9 @@ class MediaPlaybackService : Service() {
         }
 
         fun stop(context: Context) {
+            if (lastTitle == null && lastPlaying == null) return
+            lastTitle = null
+            lastPlaying = null
             runCatching {
                 context.stopService(Intent(context, MediaPlaybackService::class.java))
             }

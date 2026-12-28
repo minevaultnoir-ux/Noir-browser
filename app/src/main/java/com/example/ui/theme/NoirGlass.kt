@@ -40,7 +40,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -297,15 +297,16 @@ fun Modifier.noirGlassSurface(
         )
         .clip(shape)
         .background(tokens.fillBrush)
-        .drawBehind {
-            // Subtle upper-left specular reflection simulating curved liquid glass
-            drawRect(
-                brush = Brush.linearGradient(
-                    colors = listOf(tokens.sheenColor, Color.Transparent),
-                    start = Offset.Zero,
-                    end = Offset(size.width * 0.65f, size.height * 0.65f)
-                )
+        .drawWithCache {
+            // Cache upper-left specular reflection brush so 120Hz scrolling allocates zero shaders per frame
+            val sheenBrush = Brush.linearGradient(
+                colors = listOf(tokens.sheenColor, Color.Transparent),
+                start = Offset.Zero,
+                end = Offset(size.width * 0.65f, size.height * 0.65f)
             )
+            onDrawBehind {
+                drawRect(brush = sheenBrush)
+            }
         }
         .then(rimModifier)
 }
@@ -363,14 +364,15 @@ fun NoirGlassPrimaryButton(
             )
             .clip(shape)
             .background(fillBrush)
-            .drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
-                        startY = 0f,
-                        endY = size.height * 0.55f
-                    )
+            .drawWithCache {
+                val topSheen = Brush.verticalGradient(
+                    colors = listOf(Color.White.copy(alpha = 0.22f), Color.Transparent),
+                    startY = 0f,
+                    endY = size.height * 0.55f
                 )
+                onDrawBehind {
+                    drawRect(brush = topSheen)
+                }
             }
             .border(width = 0.9.dp, brush = rimBrush, shape = shape)
             .clickable(

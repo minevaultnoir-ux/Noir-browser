@@ -40,6 +40,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
 class BrowserViewModel(application: Application) : AndroidViewModel(application) {
@@ -153,6 +154,8 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     private var saveSessionJob: Job? = null
     private val pendingBytes = AtomicLong(0L)
     private val pendingAds = AtomicLong(0L)
+    private val scrollPositions = ConcurrentHashMap<String, Int>()
+    private val isHostForeground = MutableStateFlow(true)
     private var sessionRestored = false
 
     init {
@@ -162,11 +165,21 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             restoreSession()
         }
         viewModelScope.launch(Dispatchers.IO) {
-            while (true) {
-                delay(4_000L)
-                flushUsageStats()
+            isHostForeground.collect { foreground ->
+                if (!foreground) {
+                    flushUsageStats()
+                } else {
+                    while (isHostForeground.value) {
+                        delay(15_000L)
+                        if (isHostForeground.value) flushUsageStats()
+                    }
+                }
             }
         }
+    }
+
+    fun setHostForeground(foreground: Boolean) {
+        isHostForeground.value = foreground
     }
 
     fun attachWebViewHooks(
@@ -255,7 +268,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 title = tab.title,
                 isPrivate = false,
                 isPinned = tab.isPinned,
-                scrollY = tab.scrollY,
+                scrollY = scrollPositions[tab.id] ?: tab.scrollY,
                 sortOrder = index,
                 lastUsedAt = tab.lastUsedAt,
                 statePath = tab.statePath,
@@ -273,14 +286,22 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveAllLiveWebViewStates() {
         val saver = onSaveTabWebViewState ?: return
+        var anyChanged = false
         val updated = _tabs.value.map { tab ->
             if (tab.isPrivate) tab
             else {
                 val path = saver(tab.id, false)
-                if (path.isNotBlank()) tab.copy(statePath = path) else tab
+                val latestScroll = scrollPositions[tab.id] ?: tab.scrollY
+                val newPath = if (path.isNotBlank()) path else tab.statePath
+                if (newPath != tab.statePath || latestScroll != tab.scrollY) {
+                    anyChanged = true
+                    tab.copy(statePath = newPath, scrollY = latestScroll)
+                } else tab
             }
         }
-        _tabs.value = updated
+        if (anyChanged) {
+            _tabs.value = updated
+        }
         persistSessionNow()
         flushUsageStats()
     }
@@ -485,6 +506,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
         val closing = _tabs.value.firstOrNull { it.id == tabId } ?: return
         onDestroyTabWebView?.invoke(tabId)
         onDeleteTabStateFile?.invoke(tabId)
+        scrollPositions.remove(tabId)
 
         _splitScreen.update { split ->
             if (split != null && (split.topTabId == tabId || split.bottomTabId == tabId)) null else split
@@ -722,20 +744,33 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun onTitleChanged(tabId: String, title: String) {
-        updateTab(tabId) { it.copy(title = title.trim().ifBlank { UrlUtils.displayDomain(it.url) }) }
+        updateTab(tabId) {
+            val clean = title.trim().ifBlank { UrlUtils.displayDomain(it.url) }
+            if (it.title == clean) it else it.copy(title = clean)
+        }
     }
 
     fun onProgressChanged(tabId: String, progress: Int) {
-        updateTab(tabId) { it.copy(progress = progress, isLoading = progress in 1..99) }
+        updateTab(tabId) {
+            val loading = progress in 1..99
+            if (it.progress == progress && it.isLoading == loading) it else it.copy(progress = progress, isLoading = loading)
+        }
     }
 
     fun onHistoryStateChanged(tabId: String, canGoBack: Boolean, canGoForward: Boolean) {
-        updateTab(tabId) { it.copy(canGoBack = canGoBack, canGoForward = canGoForward) }
+        updateTab(tabId) {
+            if (it.canGoBack == canGoBack && it.canGoForward == canGoForward) it
+            else it.copy(canGoBack = canGoBack, canGoForward = canGoForward)
+        }
     }
 
     fun onScrollYChanged(tabId: String, scrollY: Int) {
-        updateTab(tabId) { if (it.scrollY == scrollY) it else it.copy(scrollY = scrollY) }
+        // Store in ConcurrentHashMap so 120Hz scrolling NEVER triggers full Compose recomposition
+        scrollPositions[tabId] = scrollY
     }
+
+    fun getScrollY(tabId: String): Int =
+        scrollPositions[tabId] ?: _tabs.value.firstOrNull { it.id == tabId }?.scrollY ?: 0
 
     fun onPageError(tabId: String, error: PageErrorInfo) {
         updateTab(tabId) { it.copy(isLoading = false, error = error) }
@@ -1150,7 +1185,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     private fun updateTab(tabId: String, transform: (BrowserTab) -> BrowserTab) {
         _tabs.update { list ->
-            list.map { if (it.id == tabId) transform(it) else it }
+            var changed = false
+            val next = list.map { tab ->
+                if (tab.id == tabId) {
+                    val updated = transform(tab)
+                    if (updated !== tab) changed = true
+                    updated
+                } else tab
+            }
+            if (changed) next else list
         }
     }
 }

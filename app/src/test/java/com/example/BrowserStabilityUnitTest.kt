@@ -138,4 +138,25 @@ class BrowserStabilityUnitTest {
         assertTrue(reloaded.state.value.dataSaverEnabled)
         assertEquals(70, reloaded.state.value.textZoom)
     }
+
+    @Test
+    fun `adblocker fast host path preserves login hosts and blocks trackers`() {
+        assertTrue(AdBlocker.isBlockedHostForPage("pagead2.googlesyndication.com", "example.com"))
+        assertFalse(AdBlocker.isBlockedHostForPage("example.com", "example.com"))
+        assertFalse(AdBlocker.isBlockedHostForPage("accounts.google.com", "example.com"))
+        assertFalse(AdBlocker.isBlockedHostForPage("doubleclick.net", "accounts.google.com"))
+    }
+
+    @Test
+    fun `browser diagnostics records renderer crash and memory trim events`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val before = com.example.browser.BrowserDiagnostics.snapshot(context, liveWebViews = 2)
+        com.example.browser.BrowserDiagnostics.recordRendererCrash("tab-123456", didCrash = true, priorityAtExit = 2)
+        com.example.browser.BrowserDiagnostics.recordMemoryTrim(android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        val after = com.example.browser.BrowserDiagnostics.snapshot(context, liveWebViews = 1)
+        assertEquals(before.rendererCrashes + 1, after.rendererCrashes)
+        assertEquals(before.memoryTrims + 1, after.memoryTrims)
+        assertEquals(1, after.liveWebViews)
+        assertTrue(after.lastError.contains("renderer_crash"))
+    }
 }

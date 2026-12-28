@@ -184,11 +184,21 @@ fun PothBottomBar(
                 var isDragging by remember { mutableStateOf(false) }
                 var lastHapticSlot by remember { mutableIntStateOf(activeIndex) }
                 var dragAccum by remember { mutableFloatStateOf(activeIndex.toFloat()) }
+                val pendingDragState = remember { kotlinx.coroutines.flow.MutableStateFlow<Pair<Float, Float>?>(null) }
                 val currentActiveIndex by rememberUpdatedState(activeIndex)
                 val currentOnHome by rememberUpdatedState(onHome)
                 val currentOnSearch by rememberUpdatedState(onSearch)
                 val currentOnOpenPages by rememberUpdatedState(onOpenPages)
                 val currentOnMore by rememberUpdatedState(onMore)
+
+                LaunchedEffect(Unit) {
+                    pendingDragState.collect { sample ->
+                        if (sample != null) {
+                            pillPos.snapTo(sample.first)
+                            dragStretch.snapTo(sample.second)
+                        }
+                    }
+                }
 
                 LaunchedEffect(activeIndex) {
                     if (!isDragging) {
@@ -224,17 +234,16 @@ fun PothBottomBar(
                     Color.White
                 }
 
-                // Liquid sliding glass capsule highlight
-                val stretchScaleX = 1f + dragStretch.value * 0.16f
-                val stretchScaleY = 1f - dragStretch.value * 0.05f
+                // Liquid sliding glass capsule highlight (reads animated state inside layout/draw phases only)
                 Box(
                     modifier = Modifier
                         .offset { IntOffset((pillPos.value * slotWidthPx).roundToInt(), 0) }
                         .width(maxWidth / 4)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            scaleX = stretchScaleX
-                            scaleY = stretchScaleY
+                            val s = dragStretch.value
+                            scaleX = 1f + s * 0.16f
+                            scaleY = 1f - s * 0.05f
                         }
                         .shadow(
                             elevation = pillElevation,
@@ -266,10 +275,7 @@ fun PothBottomBar(
                                     val deltaSlot = dragAmount / slotWidthPx
                                     dragAccum = (dragAccum + deltaSlot).coerceIn(0f, 3f)
                                     val velocityFactor = (abs(deltaSlot) * 5f).coerceIn(0.25f, 1.0f)
-                                    scope.launch {
-                                        pillPos.snapTo(dragAccum)
-                                        dragStretch.snapTo(velocityFactor)
-                                    }
+                                    pendingDragState.value = dragAccum to velocityFactor
                                     val hovered = dragAccum.roundToInt().coerceIn(0, 3)
                                     if (hovered != lastHapticSlot) {
                                         lastHapticSlot = hovered
@@ -278,6 +284,7 @@ fun PothBottomBar(
                                 },
                                 onDragCancel = {
                                     isDragging = false
+                                    pendingDragState.value = null
                                     scope.launch {
                                         dragStretch.animateTo(0f, spring(dampingRatio = 0.5f))
                                         pillPos.animateTo(currentActiveIndex.toFloat(), spring(dampingRatio = 0.72f))
@@ -285,6 +292,7 @@ fun PothBottomBar(
                                 },
                                 onDragEnd = {
                                     isDragging = false
+                                    pendingDragState.value = null
                                     val target = dragAccum.roundToInt().coerceIn(0, 3)
                                     scope.launch {
                                         dragStretch.animateTo(0f, spring(dampingRatio = 0.48f, stiffness = Spring.StiffnessMedium))

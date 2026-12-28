@@ -1,17 +1,23 @@
 package com.example.browser
 
+import android.content.ComponentCallbacks2
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.os.Parcel
 import android.view.ViewGroup
 import android.webkit.WebView
 import java.io.File
 import java.util.LinkedHashMap
+import java.util.concurrent.Executors
 
 /**
- * Lightweight LRU WebView pool: keeps at most [maxLive] (4) pages alive in memory
- * so Split Screen (2 active tabs) never evicts its partner.
- * Supports real back/forward history & scroll state serialization to disk.
+ * Lightweight LRU WebView pool optimized for memory, battery, and smooth tab switching:
+ * - Keeps at most [maxLive] (4) tabs alive in memory (supports Split Screen's 2 simultaneous tabs).
+ * - Deduplicates onPause()/onResume() IPC calls via [pausedIds].
+ * - Sets renderer priority policy (API 26+) so Android protects the active tab first.
+ * - Serializes tab state parcels on the calling thread and writes them atomically on a single IO thread.
+ * - Safely pauses global WebView timers ONLY when backgrounded with no active media playback.
  */
 class WebViewPool(
     private val context: Context,
@@ -20,30 +26,40 @@ class WebViewPool(
 ) {
     private val pool = LinkedHashMap<String, WebView>(maxLive + 1, 0.75f, true)
     private val tabPrivacy = mutableMapOf<String, Boolean>()
+    private val pausedIds = mutableSetOf<String>()
     private var activeTabIds: Set<String> = emptySet()
     private var isHostResumed: Boolean = true
     private var allowBackgroundMedia: Boolean = false
+    private var timersPaused: Boolean = false
+
+    private val stateIoExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "noir-tab-state-io").apply { isDaemon = true }
+    }
 
     private val stateDir: File by lazy {
         File(context.filesDir, "tab_states").apply { if (!exists()) mkdirs() }
     }
 
+    val liveCount: Int get() = pool.size
+
     fun setActiveTabs(tabIds: Set<String>) {
+        if (activeTabIds == tabIds) return
         activeTabIds = tabIds
         updatePlaybackStates()
     }
 
     fun setActiveTab(tabId: String?) {
-        activeTabIds = if (tabId != null) setOf(tabId) else emptySet()
-        updatePlaybackStates()
+        setActiveTabs(if (tabId != null) setOf(tabId) else emptySet())
     }
 
     fun setHostResumed(resumed: Boolean) {
+        if (isHostResumed == resumed) return
         isHostResumed = resumed
         updatePlaybackStates()
     }
 
     fun setAllowBackgroundMedia(allow: Boolean) {
+        if (allowBackgroundMedia == allow) return
         allowBackgroundMedia = allow
         updatePlaybackStates()
     }
@@ -57,16 +73,14 @@ class WebViewPool(
     ): WebView {
         pool[tabId]?.let { existing ->
             if (tabId in activeTabIds && isHostResumed) {
-                runCatching {
-                    existing.onResume()
-                    existing.resumeTimers()
-                }
+                resumeIfPaused(tabId, existing)
+                ensureTimersResumed(existing)
             }
             return existing
         }
         evictIfNeeded()
         val fallbackStatePath = if (!isPrivate && statePath.isBlank()) {
-            val safeName = tabId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+            val safeName = safeStateName(tabId)
             File(stateDir, "$safeName.state").takeIf { it.exists() }?.absolutePath.orEmpty()
         } else statePath
         val restored = if (!isPrivate && fallbackStatePath.isNotBlank()) readStateBundle(fallbackStatePath) else null
@@ -82,23 +96,19 @@ class WebViewPool(
     fun pauseInactiveTabs() {
         pool.forEach { (id, wv) ->
             val keepAwake = (id in activeTabIds) && (isHostResumed || allowBackgroundMedia)
-            if (!keepAwake) {
-                runCatching { wv.onPause() }
-            }
+            if (!keepAwake) pauseIfActive(id, wv)
         }
     }
 
     fun pauseAll() {
-        pool.values.forEach { wv -> runCatching { wv.onPause() } }
+        pool.forEach { (id, wv) -> pauseIfActive(id, wv) }
     }
 
     fun resumeActiveTabs() {
         activeTabIds.forEach { id ->
             pool[id]?.let { wv ->
-                runCatching {
-                    wv.onResume()
-                    wv.resumeTimers()
-                }
+                ensureTimersResumed(wv)
+                resumeIfPaused(id, wv)
             }
         }
     }
@@ -114,32 +124,45 @@ class WebViewPool(
             val bundle = Bundle()
             wv.saveState(bundle)
             val parcel = Parcel.obtain()
-            try {
+            val bytes = try {
                 bundle.writeToParcel(parcel, 0)
-                val bytes = parcel.marshall()
-                // Guard against huge state bundles hurting startup or disk
-                if (bytes.size > 1_500_000) return ""
-                val safeName = tabId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-                val file = File(stateDir, "$safeName.state")
-                file.writeBytes(bytes)
-                file.absolutePath
+                val raw = parcel.marshall()
+                if (raw.size > 1_500_000) return ""
+                raw
             } finally {
                 parcel.recycle()
             }
+            val target = File(stateDir, "${safeStateName(tabId)}.state")
+            // Atomic async write keeps main thread smooth and prevents half-written state files
+            stateIoExecutor.execute {
+                runCatching {
+                    val tmp = File(stateDir, "${safeStateName(tabId)}.state.tmp")
+                    tmp.writeBytes(bytes)
+                    if (!tmp.renameTo(target)) {
+                        target.writeBytes(bytes)
+                        tmp.delete()
+                    }
+                }
+            }
+            target.absolutePath
         }.getOrDefault("")
     }
 
     fun deleteStateFile(tabId: String) {
-        runCatching {
-            val safeName = tabId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-            val file = File(stateDir, "$safeName.state")
-            if (file.exists()) file.delete()
+        val safeName = safeStateName(tabId)
+        stateIoExecutor.execute {
+            runCatching {
+                File(stateDir, "$safeName.state").takeIf { it.exists() }?.delete()
+                File(stateDir, "$safeName.state.tmp").takeIf { it.exists() }?.delete()
+            }
         }
     }
 
     fun clearAllStateFiles() {
-        runCatching {
-            stateDir.listFiles()?.forEach { runCatching { it.delete() } }
+        stateIoExecutor.execute {
+            runCatching {
+                stateDir.listFiles()?.forEach { runCatching { it.delete() } }
+            }
         }
     }
 
@@ -161,6 +184,7 @@ class WebViewPool(
 
     fun removeAndDestroy(tabId: String) {
         tabPrivacy.remove(tabId)
+        pausedIds.remove(tabId)
         pool.remove(tabId)?.let { safelyDestroy(it) }
     }
 
@@ -171,6 +195,7 @@ class WebViewPool(
         isPrivate: Boolean
     ): WebView {
         tabPrivacy.remove(tabId)
+        pausedIds.remove(tabId)
         pool.remove(tabId)?.let { safelyDestroy(it) }
         evictIfNeeded()
         val wv = creator(tabId, url, spaceId, isPrivate, null)
@@ -187,9 +212,11 @@ class WebViewPool(
         pool.values.forEach { wv ->
             runCatching { wv.clearCache(true) }
         }
-        runCatching {
-            context.cacheDir?.deleteRecursively()
-            context.cacheDir?.mkdirs()
+        stateIoExecutor.execute {
+            runCatching {
+                context.cacheDir?.deleteRecursively()
+                context.cacheDir?.mkdirs()
+            }
         }
     }
 
@@ -203,11 +230,26 @@ class WebViewPool(
         }
     }
 
-    fun onTrimMemory() {
+    @Suppress("DEPRECATION")
+    fun onTrimMemory(level: Int = ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        BrowserDiagnostics.recordMemoryTrim(level)
+        if (level < ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE &&
+            level != ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
+            return
+        }
+        // Save and release all inactive background WebViews cleanly before Android kills the process
         val toEvict = pool.keys.filter { it !in activeTabIds }.toList()
         toEvict.forEach { id ->
+            if (tabPrivacy[id] != true) {
+                saveTabState(id, isPrivate = false)
+            }
             tabPrivacy.remove(id)
+            pausedIds.remove(id)
             pool.remove(id)?.let { safelyDestroy(it) }
+        }
+        if (!isHostResumed && !allowBackgroundMedia) {
+            pool.entries.firstOrNull()?.value?.let { ensureTimersPaused(it) }
         }
     }
 
@@ -215,19 +257,65 @@ class WebViewPool(
         val all = pool.values.toList()
         pool.clear()
         tabPrivacy.clear()
+        pausedIds.clear()
         all.forEach { safelyDestroy(it) }
+        stateIoExecutor.shutdown()
     }
 
     private fun updatePlaybackStates() {
+        val anyKeepAwake = pool.keys.any { (it in activeTabIds) && (isHostResumed || allowBackgroundMedia) }
+        val firstWv = pool.values.firstOrNull()
+        if (anyKeepAwake || isHostResumed) {
+            if (firstWv != null) ensureTimersResumed(firstWv)
+        } else if (firstWv != null && !allowBackgroundMedia) {
+            ensureTimersPaused(firstWv)
+        }
+
         pool.forEach { (id, wv) ->
+            val keepAwake = (id in activeTabIds) && (isHostResumed || allowBackgroundMedia)
+            if (keepAwake) {
+                resumeIfPaused(id, wv)
+                applyRendererPriority(wv, important = true)
+            } else {
+                pauseIfActive(id, wv)
+                applyRendererPriority(wv, important = false)
+            }
+        }
+    }
+
+    private fun pauseIfActive(id: String, wv: WebView) {
+        if (pausedIds.add(id)) {
+            runCatching { wv.onPause() }
+        }
+    }
+
+    private fun resumeIfPaused(id: String, wv: WebView) {
+        if (pausedIds.remove(id)) {
+            runCatching { wv.onResume() }
+        }
+    }
+
+    private fun ensureTimersPaused(wv: WebView) {
+        if (!timersPaused) {
+            timersPaused = true
+            runCatching { wv.pauseTimers() }
+        }
+    }
+
+    private fun ensureTimersResumed(wv: WebView) {
+        if (timersPaused) {
+            timersPaused = false
+            runCatching { wv.resumeTimers() }
+        }
+    }
+
+    private fun applyRendererPriority(wv: WebView, important: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             runCatching {
-                val keepAwake = (id in activeTabIds) && (isHostResumed || allowBackgroundMedia)
-                if (keepAwake) {
-                    wv.onResume()
-                    wv.resumeTimers()
-                } else {
-                    wv.onPause()
-                }
+                wv.setRendererPriorityPolicy(
+                    if (important) WebView.RENDERER_PRIORITY_IMPORTANT else WebView.RENDERER_PRIORITY_WAIVED,
+                    true
+                )
             }
         }
     }
@@ -242,6 +330,7 @@ class WebViewPool(
                 saveTabState(victim.key, isPrivate = false)
             }
             tabPrivacy.remove(victim.key)
+            pausedIds.remove(victim.key)
             pool.remove(victim.key)
             safelyDestroy(victim.value)
         }
@@ -252,12 +341,17 @@ class WebViewPool(
             (webView.parent as? ViewGroup)?.removeView(webView)
             webView.onPause()
             webView.stopLoading()
-            webView.webChromeClient = null
+            webView.removeJavascriptInterface("NoirBlobBridge")
             webView.setDownloadListener(null)
+            webView.setFindListener(null)
+            webView.webChromeClient = null
             webView.loadUrl("about:blank")
             webView.clearHistory()
             webView.removeAllViews()
             webView.destroy()
         }
     }
+
+    private fun safeStateName(tabId: String): String =
+        tabId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
 }

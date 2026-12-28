@@ -209,6 +209,7 @@ class MainActivity : ComponentActivity() {
                 MediaPlaybackService.CMD_TOGGLE -> {
                     SafeWebViewFactory.toggleMediaPlayPause(wv)
                     wv.postDelayed({
+                        if (isFinishing || isDestroyed || !wv.isAttachedToWindow) return@postDelayed
                         SafeWebViewFactory.queryActiveMediaState(wv) { playing, title ->
                             MediaPlaybackService.update(this@MainActivity, title, playing)
                         }
@@ -232,8 +233,30 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             runCatching {
                 val dest = File(filesDir, "home_wallpaper.jpg")
+                // Downsample once on import so high-res 48MP photos never bloat disk or RAM
+                val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(dest).use { out -> input.copyTo(out) }
+                    android.graphics.BitmapFactory.decodeStream(input, null, bounds)
+                }
+                var sample = 1
+                val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                while (maxDim > 0 && maxDim / sample > 1600) sample *= 2
+                val opts = android.graphics.BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = android.graphics.Bitmap.Config.RGB_565
+                }
+                val decoded = contentResolver.openInputStream(uri)?.use { input ->
+                    android.graphics.BitmapFactory.decodeStream(input, null, opts)
+                }
+                if (decoded != null) {
+                    FileOutputStream(dest).use { out ->
+                        decoded.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, out)
+                    }
+                    decoded.recycle()
+                } else {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        FileOutputStream(dest).use { out -> input.copyTo(out) }
+                    }
                 }
                 if (dest.exists() && dest.length() > 0L) {
                     vm.setWallpaperPath(dest.absolutePath)
@@ -464,20 +487,25 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun getInitialScrollY(tabId: String): Int =
-            viewModelOrNull?.tabs?.value?.firstOrNull { it.id == tabId }?.scrollY ?: 0
+            viewModelOrNull?.getScrollY(tabId) ?: 0
     }
 
     private val webViewPool: WebViewPool by lazy {
         WebViewPool(context = applicationContext, maxLive = 4) { tabId, url, spaceId, isPrivate, savedState ->
-            SafeWebViewFactory.create(
-                context = applicationContext,
-                tabId = tabId,
-                initialUrl = url,
-                spaceId = spaceId,
-                isPrivate = isPrivate,
-                savedState = savedState,
-                callbacks = webViewCallbacks
-            )
+            try {
+                SafeWebViewFactory.create(
+                    context = applicationContext,
+                    tabId = tabId,
+                    initialUrl = url,
+                    spaceId = spaceId,
+                    isPrivate = isPrivate,
+                    savedState = savedState,
+                    callbacks = webViewCallbacks
+                )
+            } catch (e: Throwable) {
+                com.example.browser.BrowserDiagnostics.recordWebViewInitError(e)
+                throw e
+            }
         }
     }
 
@@ -1284,6 +1312,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         hostIsPaused = true
+        viewModelOrNull?.setHostForeground(false)
         // Flush cookies across all profiles & save full session state immediately
         ProfileManager.flushAllProfiles()
         viewModelOrNull?.saveAllLiveWebViewStates()
@@ -1324,6 +1353,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         hostIsPaused = false
+        viewModelOrNull?.setHostForeground(true)
         webViewPool.setHostResumed(true)
         isBackgroundMediaActive = false
         webViewPool.setAllowBackgroundMedia(false)
@@ -1335,9 +1365,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
-        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ||
+            level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN
+        ) {
             viewModelOrNull?.saveAllLiveWebViewStates()
-            webViewPool.onTrimMemory()
+            webViewPool.onTrimMemory(level)
         }
     }
 

@@ -108,11 +108,21 @@ object SafeWebViewFactory {
 
     private const val DUPLICATE_DOWNLOAD_WINDOW_MS = 2_500L
 
+    private data class AppliedWebSettings(
+        val desktopSite: Boolean,
+        val dataSaver: Boolean,
+        val textZoom: Int
+    )
+
+    @Volatile
     private var defaultMobileUa: String? = null
     private val recentDownloads = ConcurrentHashMap<String, Long>()
+    private val appliedSettingsCache = java.util.Collections.synchronizedMap(
+        java.util.WeakHashMap<WebView, AppliedWebSettings>()
+    )
 
     private val transparentPoster: Bitmap by lazy {
-        Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+        Bitmap.createBitmap(1, 1, Bitmap.Config.ALPHA_8)
     }
 
     fun applySettings(
@@ -121,14 +131,21 @@ object SafeWebViewFactory {
         dataSaver: Boolean,
         textZoom: Int = 100
     ) {
+        val normalizedZoom = if (desktopSite) (textZoom * 0.9f).toInt().coerceIn(70, 150) else textZoom.coerceIn(70, 160)
+        val desired = AppliedWebSettings(desktopSite, dataSaver, normalizedZoom)
+        if (appliedSettingsCache[webView] == desired) return
+        appliedSettingsCache[webView] = desired
         webView.settings.apply {
             if (defaultMobileUa == null) {
                 defaultMobileUa = userAgentString
             }
-            userAgentString = if (desktopSite) DESKTOP_UA else defaultMobileUa
+            val targetUa = if (desktopSite) DESKTOP_UA else defaultMobileUa
+            if (userAgentString != targetUa) {
+                userAgentString = targetUa
+            }
             useWideViewPort = true
             loadWithOverviewMode = true
-            this.textZoom = if (desktopSite) (textZoom * 0.9f).toInt().coerceIn(70, 150) else textZoom.coerceIn(70, 160)
+            this.textZoom = normalizedZoom
             loadsImagesAutomatically = !dataSaver
             blockNetworkImage = dataSaver
         }
@@ -291,7 +308,8 @@ object SafeWebViewFactory {
             }
         }.apply {
             setBackgroundColor(if (callbacks.isNightMode()) Color.parseColor("#14171A") else Color.WHITE)
-            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            // Rely on the Activity's hardwareAccelerated compositor directly instead of
+            // forcing an extra offscreen hardware layer buffer on the WebView.
             isFocusable = true
             isFocusableInTouchMode = true
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
@@ -509,10 +527,13 @@ private class NoirWebViewClient(
             callbacks.onEstimatedBytes(18_000L)
             return null
         }
-        val reqUrl = request.url?.toString() ?: return null
-        if (callbacks.isAdBlockEnabledForHost(currentMainHost) && AdBlocker.isBlocked(reqUrl, currentMainHost)) {
+        val uri = request.url ?: return null
+        val reqHost = uri.host
+        if (callbacks.isAdBlockEnabledForHost(currentMainHost) &&
+            AdBlocker.isBlockedHostForPage(reqHost, currentMainHost)
+        ) {
             callbacks.onAdBlocked(1L)
-            val path = request.url?.path?.lowercase(Locale.US).orEmpty()
+            val path = uri.path?.lowercase(Locale.US).orEmpty()
             val mime = when {
                 path.endsWith(".js") -> "text/javascript"
                 path.endsWith(".css") -> "text/css"
@@ -522,7 +543,7 @@ private class NoirWebViewClient(
             return WebResourceResponse(mime, "utf-8", ByteArrayInputStream(ByteArray(0)))
         }
         // Lightweight per-resource estimate (since WebView doesn't expose raw socket byte counts)
-        val path = request.url?.path?.lowercase(Locale.US).orEmpty()
+        val path = uri.path?.lowercase(Locale.US).orEmpty()
         val est = when {
             path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp") -> 48_000L
             path.endsWith(".js") -> 24_000L
@@ -580,7 +601,11 @@ private class NoirWebViewClient(
                 if (pendingScrollRestore) {
                     val savedY = callbacks.getInitialScrollY(tabId)
                     if (savedY > 0) {
-                        view.postDelayed({ runCatching { view.scrollTo(0, savedY) } }, 180L)
+                        view.postDelayed({
+                            if (view.isAttachedToWindow) {
+                                runCatching { view.scrollTo(0, savedY) }
+                            }
+                        }, 180L)
                     }
                     pendingScrollRestore = false
                 }
@@ -658,6 +683,9 @@ private class NoirWebViewClient(
     }
 
     override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+        val didCrash = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) detail?.didCrash() == true else true
+        val prio = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) detail?.rendererPriorityAtExit() else null
+        BrowserDiagnostics.recordRendererCrash(tabId, didCrash, prio)
         callbacks.onRendererCrashed(tabId, view ?: webView)
         return true
     }
@@ -744,12 +772,24 @@ private class NoirWebChromeClient(
         }
 
         return runCatching {
-            val interceptor = WebView(context)
+            val interceptor = WebView(context).apply {
+                settings.javaScriptEnabled = false
+                settings.loadsImagesAutomatically = false
+                settings.blockNetworkImage = true
+                settings.cacheMode = WebSettings.LOAD_NO_CACHE
+            }
             var destroyed = false
             val destroyOnce = {
                 if (!destroyed) {
                     destroyed = true
-                    interceptor.post { runCatching { interceptor.destroy() } }
+                    interceptor.post {
+                        runCatching {
+                            interceptor.onPause()
+                            interceptor.stopLoading()
+                            interceptor.removeAllViews()
+                            interceptor.destroy()
+                        }
+                    }
                 }
             }
             interceptor.webViewClient = object : WebViewClient() {
@@ -777,10 +817,15 @@ private class NoirWebChromeClient(
                     destroyOnce()
                     return true
                 }
+
+                override fun onRenderProcessGone(wv: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    destroyOnce()
+                    return true
+                }
             }
             transport.webView = interceptor
             resultMsg.sendToTarget()
-            interceptor.postDelayed(destroyOnce, 5_000L)
+            interceptor.postDelayed(destroyOnce, 4_000L)
             true
         }.getOrElse {
             callbacks.onPopupBlocked(tabId)
