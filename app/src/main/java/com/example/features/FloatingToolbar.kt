@@ -51,6 +51,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -65,8 +66,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.TabSnapshot
+import com.example.design.GlassTone
 import com.example.design.Vela
-import com.example.design.velaGlassSurface
+import com.example.design.liquidGlass
 import kotlin.math.roundToInt
 
 /**
@@ -91,7 +93,7 @@ fun FloatingToolbar(
 ) {
     val colors = Vela.colors
     val haptics = LocalHapticFeedback.current
-    val fill = if (isPrivate) colors.privateGlass else colors.glassFill
+    val glassTone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME
     val accent = if (isPrivate) colors.privateAccent else colors.accent
 
     AnimatedVisibility(
@@ -129,9 +131,9 @@ fun FloatingToolbar(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(50.dp)
+                        .height(52.dp)
                         .offset { IntOffset(animatedOffset.roundToInt(), 0) }
-                        .velaGlassSurface(fill = fill, border = colors.glassBorder, shape = CircleShape, elevation = 10.dp)
+                        .liquidGlass(tone = glassTone, shape = CircleShape, elevation = 14.dp, borderWidth = 1.1.dp)
                         .pointerInput(Unit) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -238,26 +240,30 @@ fun FloatingToolbar(
                         }
                     }
 
-                    // Slim cobalt progress bar along bottom of pill
+                    // Luminous optical progress ribbon along bottom of pill
                     if (tab != null && tab.isLoading && tab.progress in 1..99) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .fillMaxWidth(tab.progress / 100f)
-                                .height(2.5.dp)
-                                .background(accent)
+                                .height(3.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(colors.accentTop, accent, Color(0xFF8A5CFF))
+                                    )
+                                )
                         )
                     }
                 }
 
-                // Floating Safari bottom navigation bar
+                // Floating Safari iOS 27 Liquid Glass bottom navigation capsule
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(54.dp)
-                        .velaGlassSurface(fill = fill, border = colors.glassBorder, shape = CircleShape, elevation = 10.dp)
+                        .height(56.dp)
+                        .liquidGlass(tone = glassTone, shape = CircleShape, elevation = 14.dp, borderWidth = 1.1.dp)
                         .padding(horizontal = 6.dp)
                 ) {
                     ToolbarActionIcon(

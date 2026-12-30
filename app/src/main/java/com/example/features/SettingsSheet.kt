@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -53,6 +54,9 @@ import com.example.core.AutoClosePolicy
 import com.example.core.BrowserConfig
 import com.example.core.SearchProvider
 import com.example.core.ThemeMode
+import com.example.design.GlassSegmentItem
+import com.example.design.GlassSegmentedTrack
+import com.example.design.GlassTone
 import com.example.design.GroupedCard
 import com.example.design.SectionHeader
 import com.example.design.SheetHandle
@@ -60,6 +64,8 @@ import com.example.design.SheetSpacer
 import com.example.design.SheetSurface
 import com.example.design.Vela
 import com.example.design.VelaDivider
+import com.example.design.VelaLogoMark
+import com.example.design.liquidGlass
 import com.example.engine.DownloadEngine
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -119,33 +125,19 @@ fun SettingsSheet(
                             Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = colors.ink)
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
+                        GlassSegmentedTrack {
                             val items = listOf(
                                 ThemeMode.LIGHT to R.string.theme_light,
                                 ThemeMode.DARK to R.string.theme_dark,
                                 ThemeMode.SYSTEM to R.string.theme_system
                             )
                             items.forEach { (mode, labelRes) ->
-                                val selected = config.themeMode == mode
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) colors.accent else colors.canvas)
-                                        .clickable { onThemeChange(mode) }
-                                        .testTag("settings_theme_${mode.key}")
-                                ) {
-                                    Text(
-                                        text = stringResource(labelRes),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) Color.White else colors.ink
-                                    )
-                                }
+                                GlassSegmentItem(
+                                    label = stringResource(labelRes),
+                                    selected = config.themeMode == mode,
+                                    onClick = { onThemeChange(mode) },
+                                    testTag = "settings_theme_${mode.key}"
+                                )
                             }
                         }
                     }
@@ -163,8 +155,13 @@ fun SettingsSheet(
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(44.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(colors.accentSoft)
+                                    .liquidGlass(
+                                        tone = GlassTone.CHROME,
+                                        shape = CircleShape,
+                                        elevation = 5.dp,
+                                        borderWidth = 0.9.dp,
+                                        accentRim = colors.accent.copy(alpha = 0.55f)
+                                    )
                                     .clickable { onPickWallpaper() }
                             ) {
                                 Text(stringResource(R.string.settings_wallpaper_pick), style = MaterialTheme.typography.labelLarge, color = colors.accent)
@@ -175,8 +172,12 @@ fun SettingsSheet(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(44.dp)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(colors.canvas)
+                                        .liquidGlass(
+                                            tone = GlassTone.CHROME,
+                                            shape = CircleShape,
+                                            elevation = 4.dp,
+                                            borderWidth = 0.85.dp
+                                        )
                                         .clickable { onResetWallpaper() }
                                 ) {
                                     Text(stringResource(R.string.settings_wallpaper_reset), style = MaterialTheme.typography.labelLarge, color = colors.ink)
@@ -197,25 +198,13 @@ fun SettingsSheet(
                             Text(stringResource(R.string.settings_search_engine), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = colors.ink)
                         }
                         Spacer(Modifier.height(10.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        GlassSegmentedTrack {
                             SearchProvider.entries.forEach { provider ->
-                                val selected = config.searchProvider == provider
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) colors.accent else colors.canvas)
-                                        .clickable { onSearchProviderChange(provider) }
-                                ) {
-                                    Text(
-                                        text = provider.label.take(6),
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else colors.ink
-                                    )
-                                }
+                                GlassSegmentItem(
+                                    label = provider.label.take(6),
+                                    selected = config.searchProvider == provider,
+                                    onClick = { onSearchProviderChange(provider) }
+                                )
                             }
                         }
                     }
@@ -256,30 +245,18 @@ fun SettingsSheet(
                             AutoClosePolicy.ONE_WEEK to R.string.auto_close_week,
                             AutoClosePolicy.ONE_MONTH to R.string.auto_close_month
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                            policies.forEach { (policy, res) ->
-                                val selected = config.autoClosePolicy == policy
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(42.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                        .background(if (selected) colors.accent else colors.canvas)
-                                        .clickable { onAutoCloseChange(policy) }
-                                ) {
-                                    Text(
-                                        text = when (policy) {
-                                            AutoClosePolicy.MANUAL -> "Off"
-                                            AutoClosePolicy.ONE_DAY -> "1d"
-                                            AutoClosePolicy.ONE_WEEK -> "1w"
-                                            AutoClosePolicy.ONE_MONTH -> "1m"
-                                        },
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (selected) Color.White else colors.ink
-                                    )
-                                }
+                        GlassSegmentedTrack {
+                            policies.forEach { (policy, _) ->
+                                GlassSegmentItem(
+                                    label = when (policy) {
+                                        AutoClosePolicy.MANUAL -> "Off"
+                                        AutoClosePolicy.ONE_DAY -> "1d"
+                                        AutoClosePolicy.ONE_WEEK -> "1w"
+                                        AutoClosePolicy.ONE_MONTH -> "1m"
+                                    },
+                                    selected = config.autoClosePolicy == policy,
+                                    onClick = { onAutoCloseChange(policy) }
+                                )
                             }
                         }
                     }
@@ -338,22 +315,29 @@ fun SettingsSheet(
                 SheetSpacer(14.dp)
                 SectionHeader(stringResource(R.string.settings_section_about))
                 GroupedCard {
-                    Column(modifier = Modifier.padding(14.dp)) {
-                        Text(
-                            text = "${stringResource(R.string.app_name)} · ${stringResource(R.string.settings_version)}",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.ink
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = stringResource(
-                                R.string.settings_stats,
-                                config.trackersBlockedTotal.toInt(),
-                                DownloadEngine.formatBytes(config.bytesDownloadedTotal)
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.inkSecondary
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(14.dp)
+                    ) {
+                        VelaLogoMark(size = 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(
+                                text = "${stringResource(R.string.app_name)} · ${stringResource(R.string.settings_version)}",
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                color = colors.ink
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(
+                                    R.string.settings_stats,
+                                    config.trackersBlockedTotal.toInt(),
+                                    DownloadEngine.formatBytes(config.bytesDownloadedTotal)
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkSecondary
+                            )
+                        }
                     }
                 }
                 SheetSpacer(8.dp)

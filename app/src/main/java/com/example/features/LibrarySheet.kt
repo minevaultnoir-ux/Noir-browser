@@ -51,12 +51,16 @@ import com.example.core.HistoryRecord
 import com.example.core.LibraryTab
 import com.example.core.ReadingRecord
 import com.example.core.UrlResolver
+import com.example.design.GlassSegmentItem
+import com.example.design.GlassSegmentedTrack
+import com.example.design.GlassTone
 import com.example.design.GroupedCard
 import com.example.design.SheetHandle
 import com.example.design.SheetSpacer
 import com.example.design.SheetSurface
 import com.example.design.Vela
 import com.example.design.VelaDivider
+import com.example.design.liquidGlass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -114,37 +118,19 @@ fun LibrarySheet(
             SheetSpacer(10.dp)
 
             // Segmented control: Bookmarks | Reading List | History
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(colors.card)
-                    .padding(4.dp)
-            ) {
+            GlassSegmentedTrack {
                 val tabs = listOf(
                     LibraryTab.BOOKMARKS to R.string.library_bookmarks,
                     LibraryTab.READING_LIST to R.string.library_reading,
                     LibraryTab.HISTORY to R.string.library_history
                 )
                 tabs.forEach { (tab, labelRes) ->
-                    val active = selectedTab == tab
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (active) colors.accent else Color.Transparent)
-                            .clickable { selectedTab = tab }
-                            .testTag("library_tab_${tab.name.lowercase()}")
-                    ) {
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (active) Color.White else colors.ink,
-                            maxLines = 1
-                        )
-                    }
+                    GlassSegmentItem(
+                        label = stringResource(labelRes),
+                        selected = selectedTab == tab,
+                        onClick = { selectedTab = tab },
+                        testTag = "library_tab_${tab.name.lowercase()}"
+                    )
                 }
             }
 
@@ -156,9 +142,13 @@ fun LibrarySheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(colors.card)
-                    .padding(horizontal = 12.dp)
+                    .liquidGlass(
+                        tone = GlassTone.CARD,
+                        shape = CircleShape,
+                        elevation = 4.dp,
+                        borderWidth = 0.85.dp
+                    )
+                    .padding(horizontal = 14.dp)
             ) {
                 Icon(Icons.Outlined.Search, contentDescription = null, tint = colors.inkSecondary, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))

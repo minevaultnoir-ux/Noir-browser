@@ -8,6 +8,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
@@ -70,8 +72,13 @@ class MediaControllerService : Service() {
             this, 2, Intent(ACTION_BROADCAST_STOP).setPackage(packageName),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val largeIcon = runCatching {
+            val raw = BitmapFactory.decodeResource(resources, R.drawable.vela_logo)
+            raw?.let { Bitmap.createScaledBitmap(it, 128, 128, true) }
+        }.getOrNull()
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_media_play)
+            .setLargeIcon(largeIcon)
             .setContentTitle(title)
             .setContentText(if (isPlaying) "Playing in Vela" else "Paused")
             .setContentIntent(openIntent)

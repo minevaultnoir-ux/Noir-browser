@@ -57,11 +57,13 @@ import com.example.core.HistoryRecord
 import com.example.core.ReadingRecord
 import com.example.core.UrlResolver
 import com.example.design.GlassIconButton
+import com.example.design.GlassTone
 import com.example.design.GroupedCard
 import com.example.design.SectionHeader
 import com.example.design.Vela
 import com.example.design.VelaDivider
-import com.example.design.velaGlassSurface
+import com.example.design.VelaLogoMark
+import com.example.design.liquidGlass
 import java.io.File
 
 /**
@@ -138,11 +140,10 @@ fun StartPage(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .height(48.dp)
-                            .velaGlassSurface(
-                                fill = if (isPrivate) colors.privateGlass else colors.glassFill,
-                                border = colors.glassBorder,
+                            .liquidGlass(
+                                tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                                 shape = CircleShape,
-                                elevation = 3.dp
+                                elevation = 8.dp
                             )
                             .clickable { onOpenTabGrid() }
                             .padding(horizontal = 14.dp)
@@ -175,12 +176,20 @@ fun StartPage(
 
                 Spacer(Modifier.height(22.dp))
 
-                Text(
-                    text = if (isPrivate) stringResource(R.string.private_browsing_title) else stringResource(R.string.start_greeting_title),
-                    style = MaterialTheme.typography.displaySmall,
-                    color = colors.ink,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.padding(horizontal = 4.dp)
-                )
+                ) {
+                    if (!isPrivate) {
+                        VelaLogoMark(size = 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                    }
+                    Text(
+                        text = if (isPrivate) stringResource(R.string.private_browsing_title) else stringResource(R.string.start_greeting_title),
+                        style = MaterialTheme.typography.displaySmall,
+                        color = colors.ink
+                    )
+                }
 
                 if (isPrivate) {
                     Spacer(Modifier.height(6.dp))
@@ -237,11 +246,10 @@ fun StartPage(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .velaGlassSurface(
-                            fill = if (isPrivate) colors.privateGlass else colors.glassFill,
-                            border = colors.glassBorder,
-                            shape = RoundedCornerShape(18.dp),
-                            elevation = 4.dp
+                        .liquidGlass(
+                            tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CARD,
+                            shape = RoundedCornerShape(22.dp),
+                            elevation = 8.dp
                         )
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag("privacy_report_card")
@@ -367,11 +375,10 @@ private fun FavoriteTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .velaGlassSurface(
-                    fill = colors.card,
-                    border = colors.glassBorder,
-                    shape = RoundedCornerShape(18.dp),
-                    elevation = 4.dp
+                .liquidGlass(
+                    tone = GlassTone.CARD,
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = 8.dp
                 )
         ) {
             Box(
@@ -421,13 +428,12 @@ private fun AddFavoriteTile(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .velaGlassSurface(
-                    fill = colors.glassFill,
-                    border = accent.copy(alpha = 0.30f),
-                    shape = RoundedCornerShape(18.dp),
-                    elevation = 2.dp
+                .liquidGlass(
+                    tone = GlassTone.CHROME,
+                    shape = RoundedCornerShape(20.dp),
+                    elevation = 5.dp,
+                    accentRim = accent.copy(alpha = 0.5f)
                 )
-                .border(0.5.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(18.dp))
         ) {
             Icon(
                 imageVector = Icons.Outlined.Add,

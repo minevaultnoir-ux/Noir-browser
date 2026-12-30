@@ -58,10 +58,11 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.core.SearchSuggestion
 import com.example.core.SuggestionKind
+import com.example.design.GlassTone
 import com.example.design.GroupedCard
 import com.example.design.Vela
 import com.example.design.VelaDivider
-import com.example.design.velaGlassSurface
+import com.example.design.liquidGlass
 
 /**
  * Focused Safari address/search overlay anchored cleanly above the software keyboard.
@@ -196,12 +197,13 @@ fun AddressOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .weight(1f)
-                            .height(50.dp)
-                            .velaGlassSurface(
-                                fill = if (isPrivate) colors.privateGlass else colors.card,
-                                border = accent.copy(alpha = 0.45f),
+                            .height(52.dp)
+                            .liquidGlass(
+                                tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                                 shape = CircleShape,
-                                elevation = 8.dp
+                                elevation = 14.dp,
+                                borderWidth = 1.25.dp,
+                                accentRim = accent
                             )
                             .padding(start = 16.dp, end = 4.dp)
                     ) {

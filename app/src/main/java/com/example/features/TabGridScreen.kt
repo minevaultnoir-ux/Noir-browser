@@ -62,8 +62,10 @@ import com.example.R
 import com.example.core.TabGroupRecord
 import com.example.core.TabSnapshot
 import com.example.design.GlassIconButton
+import com.example.design.GlassTone
 import com.example.design.Vela
-import com.example.design.velaGlassSurface
+import com.example.design.VelaLogoMark
+import com.example.design.liquidGlass
 
 /**
  * Safari Tab Overview:
@@ -121,9 +123,13 @@ fun TabGridScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .height(48.dp)
-                        .clip(CircleShape)
-                        .background(if (isPrivate) colors.privateAccent.copy(alpha = 0.18f) else colors.card)
-                        .border(0.75.dp, if (isPrivate) colors.privateAccent else colors.hairline, CircleShape)
+                        .liquidGlass(
+                            tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
+                            shape = CircleShape,
+                            elevation = 8.dp,
+                            borderWidth = if (isPrivate) 1.15.dp else 0.9.dp,
+                            accentRim = if (isPrivate) colors.privateAccent else null
+                        )
                         .clickable { onTogglePrivate(!isPrivate) }
                         .padding(horizontal = 14.dp)
                         .testTag("tabs_private_toggle")
@@ -160,9 +166,12 @@ fun TabGridScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .height(42.dp)
-                                    .clip(CircleShape)
-                                    .background(if (selected) accent else colors.card)
-                                    .border(0.5.dp, if (selected) accent else colors.hairline, CircleShape)
+                                    .liquidGlass(
+                                        tone = if (selected) GlassTone.ACCENT else GlassTone.CHROME,
+                                        shape = CircleShape,
+                                        elevation = if (selected) 8.dp else 5.dp,
+                                        borderWidth = 0.85.dp
+                                    )
                                     .clickable {
                                         if (selected && groups.size > 1) menuOpen = true
                                         else onSelectGroup(group.id)
@@ -206,9 +215,13 @@ fun TabGridScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .height(42.dp)
-                            .clip(CircleShape)
-                            .background(colors.card)
-                            .border(0.5.dp, accent.copy(alpha = 0.4f), CircleShape)
+                            .liquidGlass(
+                                tone = GlassTone.CHROME,
+                                shape = CircleShape,
+                                elevation = 5.dp,
+                                borderWidth = 0.9.dp,
+                                accentRim = accent.copy(alpha = 0.5f)
+                            )
                             .clickable { onCreateGroup() }
                             .padding(horizontal = 14.dp)
                             .testTag("tabs_new_group_button")
@@ -286,11 +299,11 @@ fun TabGridScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .height(48.dp)
-                    .velaGlassSurface(
-                        fill = if (isPrivate) colors.privateGlass else colors.glassFill,
-                        border = colors.glassBorder,
+                    .liquidGlass(
+                        tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                         shape = CircleShape,
-                        elevation = 4.dp
+                        elevation = 10.dp,
+                        borderWidth = 1.dp
                     )
                     .clickable(enabled = tabs.any { !it.isPinned }) { onCloseAll() }
                     .padding(horizontal = 16.dp)
@@ -314,11 +327,11 @@ fun TabGridScreen(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .height(48.dp)
-                    .velaGlassSurface(
-                        fill = accent,
-                        border = accent,
+                    .liquidGlass(
+                        tone = GlassTone.ACCENT,
                         shape = CircleShape,
-                        elevation = 4.dp
+                        elevation = 10.dp,
+                        borderWidth = 1.dp
                     )
                     .clickable { onDone() }
                     .padding(horizontal = 20.dp)
@@ -354,12 +367,12 @@ private fun TabPreviewCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(colors.card)
-                .border(
-                    width = if (isActive) 2.5.dp else 0.75.dp,
-                    color = if (isActive) accent else colors.hairline,
-                    shape = RoundedCornerShape(18.dp)
+                .liquidGlass(
+                    tone = GlassTone.CARD,
+                    shape = RoundedCornerShape(22.dp),
+                    elevation = if (isActive) 12.dp else 6.dp,
+                    borderWidth = if (isActive) 2.2.dp else 0.85.dp,
+                    accentRim = if (isActive) accent else null
                 )
                 .combinedClickable(
                     onClick = onSelect,
@@ -418,7 +431,7 @@ private fun TabPreviewCard(
                     .fillMaxWidth()
                     .aspectRatio(0.88f)
                     .padding(start = 6.dp, end = 6.dp, bottom = 6.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(15.dp))
                     .background(if (tab.isPrivate) colors.privateCanvas else colors.canvas)
             ) {
                 if (thumbnail != null && !tab.isStartPage) {
@@ -430,15 +443,19 @@ private fun TabPreviewCard(
                     )
                 } else {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(12.dp)) {
-                        val badge = if (tab.isStartPage) "V" else tab.domain.take(1).uppercase()
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(accent.copy(alpha = 0.14f))
-                        ) {
-                            Text(badge, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = accent)
+                        if (tab.isStartPage) {
+                            VelaLogoMark(size = 52.dp)
+                        } else {
+                            val badge = tab.domain.take(1).uppercase()
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(accent.copy(alpha = 0.14f))
+                            ) {
+                                Text(badge, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = accent)
+                            }
                         }
                         Spacer(Modifier.height(8.dp))
                         Text(

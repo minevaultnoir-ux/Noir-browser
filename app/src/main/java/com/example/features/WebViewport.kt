@@ -49,8 +49,9 @@ import com.example.R
 import com.example.core.FindBarState
 import com.example.core.PageErrorKind
 import com.example.core.TabSnapshot
+import com.example.design.GlassTone
 import com.example.design.Vela
-import com.example.design.velaGlassSurface
+import com.example.design.liquidGlass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,8 +117,8 @@ fun WebViewport(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-                    .velaGlassSurface(fill = colors.glassFill, border = colors.glassBorder, shape = CircleShape, elevation = 8.dp)
+                    .height(52.dp)
+                    .liquidGlass(tone = GlassTone.CHROME, shape = CircleShape, elevation = 12.dp, borderWidth = 1.1.dp)
                     .padding(start = 16.dp, end = 6.dp)
                     .testTag("find_in_page_bar")
             ) {

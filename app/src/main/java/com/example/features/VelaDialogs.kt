@@ -1,6 +1,7 @@
 package com.example.features
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -52,12 +53,15 @@ import com.example.core.PermissionRequestUi
 import com.example.core.ReaderArticle
 import com.example.core.ReaderTheme
 import com.example.core.TabGroupRecord
+import com.example.design.GlassTone
 import com.example.design.GroupedCard
 import com.example.design.SheetHandle
 import com.example.design.SheetSpacer
 import com.example.design.SheetSurface
 import com.example.design.Vela
 import com.example.design.VelaDivider
+import com.example.design.VelaLogoMark
+import com.example.design.liquidGlass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,11 +105,17 @@ fun ReaderModeSheet(
                             ReaderTheme.SEPIA -> Color(0xFFE7DAC0)
                             ReaderTheme.DARK -> Color(0xFF2C2C2E)
                         }
+                        val selected = readerTheme == t
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
                                 .clip(CircleShape)
                                 .background(chipBg)
+                                .border(
+                                    width = if (selected) 2.dp else 0.75.dp,
+                                    color = if (selected) Vela.colors.accent else fg.copy(alpha = 0.2f),
+                                    shape = CircleShape
+                                )
                                 .clickable { readerTheme = t }
                         )
                     }
@@ -315,26 +325,26 @@ fun LockOverlay(onUnlock: () -> Unit) {
         verticalArrangement = Arrangement.Center,
         modifier = Modifier.fillMaxWidth().background(colors.canvas).padding(32.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier.size(64.dp).clip(CircleShape).background(colors.accentSoft)
-        ) {
-            Icon(Icons.Outlined.Lock, contentDescription = null, tint = colors.accent, modifier = Modifier.size(28.dp))
-        }
+        VelaLogoMark(size = 76.dp)
         Spacer(Modifier.height(16.dp))
         Text(stringResource(R.string.lock_title), style = MaterialTheme.typography.headlineSmall, color = colors.ink)
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.lock_subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.inkSecondary)
         Spacer(Modifier.height(22.dp))
-        Button(
-            onClick = onUnlock,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-            modifier = Modifier.height(48.dp)
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .height(48.dp)
+                .liquidGlass(
+                    tone = GlassTone.ACCENT,
+                    shape = CircleShape,
+                    elevation = 10.dp,
+                    borderWidth = 1.dp
+                )
+                .clickable { onUnlock() }
+                .padding(horizontal = 28.dp)
         ) {
-            Spacer(Modifier.width(12.dp))
-            Text(stringResource(R.string.lock_button), fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(12.dp))
+            Text(stringResource(R.string.lock_button), fontWeight = FontWeight.SemiBold, color = Color.White)
         }
     }
 }

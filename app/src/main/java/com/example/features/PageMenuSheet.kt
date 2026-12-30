@@ -53,12 +53,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.design.GlassTone
 import com.example.design.GroupedCard
 import com.example.design.SheetHandle
 import com.example.design.SheetSpacer
 import com.example.design.SheetSurface
 import com.example.design.Vela
 import com.example.design.VelaDivider
+import com.example.design.liquidGlass
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -227,8 +229,12 @@ private fun QuickPillAction(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(colors.card)
+            .liquidGlass(
+                tone = GlassTone.CARD,
+                shape = RoundedCornerShape(18.dp),
+                elevation = 6.dp,
+                borderWidth = 0.85.dp
+            )
             .clickable(enabled = enabled) { onClick() }
             .padding(vertical = 12.dp, horizontal = 6.dp)
             .let { if (testTag.isNotEmpty()) it.testTag(testTag) else it }
