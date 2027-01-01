@@ -1,8 +1,16 @@
 package com.example.features
 
+import androidx.activity.BackEventCompat
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -60,9 +68,15 @@ import com.example.core.SearchSuggestion
 import com.example.core.SuggestionKind
 import com.example.design.GlassTone
 import com.example.design.GroupedCard
+import com.example.design.LocalAnimatedVisibilityScope
 import com.example.design.Vela
 import com.example.design.VelaDivider
+import com.example.design.VelaMotion
+import com.example.design.VelaSharedKeys
+import com.example.design.interactiveBackPreview
 import com.example.design.liquidGlass
+import com.example.design.velaPressScale
+import com.example.design.velaSharedBounds
 
 /**
  * Focused Safari address/search overlay anchored cleanly above the software keyboard.
@@ -74,6 +88,8 @@ fun AddressOverlay(
     clipboardUrl: String?,
     suggestions: List<SearchSuggestion>,
     isPrivate: Boolean,
+    backProgress: Float = 0f,
+    backEdge: Int = BackEventCompat.EDGE_LEFT,
     onDraftChange: (String) -> Unit,
     onSubmit: (String) -> Unit,
     onVoiceSearch: () -> Unit,
@@ -83,30 +99,45 @@ fun AddressOverlay(
     val focusRequester = remember { FocusRequester() }
     val accent = if (isPrivate) colors.privateAccent else colors.accent
 
-    AnimatedVisibility(visible = visible, enter = fadeIn(), exit = fadeOut()) {
-        LaunchedEffect(visible) {
-            if (visible) focusRequester.requestFocus()
+    val reduceMotion = Vela.capabilities.reduceMotion
+    AnimatedVisibility(
+        visible = visible,
+        enter = if (reduceMotion) {
+            fadeIn(tween(VelaMotion.REDUCED_DURATION_MS))
+        } else {
+            fadeIn(tween(180)) + scaleIn(initialScale = 0.96f, animationSpec = VelaMotion.liquidSpring())
+        },
+        exit = if (reduceMotion) {
+            fadeOut(tween(VelaMotion.REDUCED_DURATION_MS))
+        } else {
+            fadeOut(tween(140)) + scaleOut(targetScale = 0.97f)
         }
+    ) {
+        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+            LaunchedEffect(visible) {
+                if (visible) focusRequester.requestFocus()
+            }
 
-        val fieldValue = remember(draft) {
-            TextFieldValue(text = draft, selection = TextRange(draft.length))
-        }
+            val fieldValue = remember(draft) {
+                TextFieldValue(text = draft, selection = TextRange(draft.length))
+            }
 
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(if (colors.isDark) Color(0xCC000000) else Color(0xCCF2F2F7))
-                .clickable(onClick = onDismiss)
-        ) {
-            Column(
+            Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .statusBarsPadding()
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.Bottom
+                    .background(if (colors.isDark) Color(0xCC000000) else Color(0xCCF2F2F7))
+                    .interactiveBackPreview(backProgress, backEdge)
+                    .clickable(onClick = onDismiss)
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .statusBarsPadding()
+                        .navigationBarsPadding()
+                        .imePadding()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.Bottom
+                ) {
                 // Suggestions list sitting right above the input bar
                 if (suggestions.isNotEmpty() || clipboardUrl != null) {
                     GroupedCard(
@@ -198,6 +229,7 @@ fun AddressOverlay(
                         modifier = Modifier
                             .weight(1f)
                             .height(52.dp)
+                            .velaSharedBounds(VelaSharedKeys.ADDRESS_PILL, cornerRadiusDp = 26f)
                             .liquidGlass(
                                 tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                                 shape = CircleShape,
@@ -236,48 +268,63 @@ fun AddressOverlay(
                                     .testTag("address_input_field")
                             )
                         }
-                        if (draft.isNotEmpty()) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onDraftChange("") }
-                                    .testTag("address_clear_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(R.string.address_clear),
-                                    tint = colors.inkSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                        } else {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .clip(CircleShape)
-                                    .clickable { onVoiceSearch() }
-                                    .testTag("address_voice_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Mic,
-                                    contentDescription = stringResource(R.string.address_voice),
-                                    tint = accent,
-                                    modifier = Modifier.size(20.dp)
-                                )
+                        AnimatedContent(
+                            targetState = draft.isNotEmpty(),
+                            transitionSpec = {
+                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.65f, animationSpec = VelaMotion.bouncySpring())) togetherWith
+                                    (fadeOut(tween(100)) + scaleOut(targetScale = 0.65f))
+                            },
+                            label = "clearVoiceMorph"
+                        ) { hasText ->
+                            if (hasText) {
+                                val clearInteraction = remember { MutableInteractionSource() }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .velaPressScale(clearInteraction, pressedScale = 0.85f)
+                                        .clip(CircleShape)
+                                        .clickable(interactionSource = clearInteraction, indication = null) { onDraftChange("") }
+                                        .testTag("address_clear_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Close,
+                                        contentDescription = stringResource(R.string.address_clear),
+                                        tint = colors.inkSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else {
+                                val voiceInteraction = remember { MutableInteractionSource() }
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .velaPressScale(voiceInteraction, pressedScale = 0.85f)
+                                        .clip(CircleShape)
+                                        .clickable(interactionSource = voiceInteraction, indication = null) { onVoiceSearch() }
+                                        .testTag("address_voice_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Mic,
+                                        contentDescription = stringResource(R.string.address_voice),
+                                        tint = accent,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
                             }
                         }
                     }
 
                     Spacer(Modifier.width(8.dp))
+                    val cancelInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .height(48.dp)
+                            .velaPressScale(cancelInteraction, pressedScale = 0.92f)
                             .clip(CircleShape)
-                            .clickable { onDismiss() }
+                            .clickable(interactionSource = cancelInteraction, indication = null) { onDismiss() }
                             .padding(horizontal = 10.dp)
                             .testTag("address_cancel_button")
                     ) {
@@ -289,6 +336,7 @@ fun AddressOverlay(
                     }
                 }
             }
+        }
         }
     }
 }

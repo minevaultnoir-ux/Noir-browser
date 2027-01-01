@@ -29,13 +29,18 @@ import android.webkit.GeolocationPermissions
 import android.webkit.ValueCallback
 import android.widget.FrameLayout
 import android.widget.Toast
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -46,9 +51,11 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +63,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import kotlinx.coroutines.CancellationException
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
@@ -67,8 +75,15 @@ import com.example.core.LibraryTab
 import com.example.core.PermissionKind
 import com.example.core.ThemeMode
 import com.example.core.UrlResolver
+import com.example.design.LiquidGlassToast
+import com.example.design.LocalAnimatedVisibilityScope
+import com.example.design.LocalSharedTransitionScope
 import com.example.design.Vela
+import com.example.design.VelaMotion
 import com.example.design.VelaTheme
+import com.example.design.destinationTransform
+import com.example.design.interactiveBackPreview
+import com.example.design.velaDepthRecede
 import com.example.engine.MediaControllerService
 import com.example.engine.PrivacyAuth
 import com.example.engine.ReaderExtractor
@@ -331,6 +346,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
     private fun VelaRoot() {
         val config by vm.config.collectAsStateWithLifecycle()
@@ -419,27 +435,39 @@ class MainActivity : ComponentActivity() {
             }.getOrNull()
         }
 
-        // Back gesture hierarchy
-        BackHandler(enabled = true) {
-            when {
-                fullscreenView != null -> {
-                    fullscreenExitCallback?.invoke()
-                    fullscreenView = null
+        val backProgress = remember { Animatable(0f) }
+        var backEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+
+        // Predictive interactive swipe-back gesture hierarchy
+        PredictiveBackHandler(enabled = true) { progressFlow ->
+            try {
+                progressFlow.collect { event ->
+                    backEdge = event.swipeEdge
+                    backProgress.snapTo(event.progress)
                 }
-                pendingPerm != null -> vm.resolvePermission(false)
-                addressOpen -> vm.closeAddressOverlay()
-                findBar.visible -> {
-                    activeTab?.let { engine.peek(it.id)?.clearMatches() }
-                    vm.closeFindBar()
+                backProgress.snapTo(0f)
+                when {
+                    fullscreenView != null -> {
+                        fullscreenExitCallback?.invoke()
+                        fullscreenView = null
+                    }
+                    pendingPerm != null -> vm.resolvePermission(false)
+                    addressOpen -> vm.closeAddressOverlay()
+                    findBar.visible -> {
+                        activeTab?.let { engine.peek(it.id)?.clearMatches() }
+                        vm.closeFindBar()
+                    }
+                    sheet !is ActiveSheet.None -> vm.closeSheet()
+                    destination == BrowserDestination.TAB_GRID -> vm.openWebViewOrStart()
+                    destination == BrowserDestination.WEB_VIEW -> {
+                        val wv = activeTab?.let { engine.peek(it.id) }
+                        if (wv != null && wv.canGoBack()) wv.goBack()
+                        else vm.openStartPage()
+                    }
+                    else -> vm.showSheet(ActiveSheet.ExitConfirm)
                 }
-                sheet !is ActiveSheet.None -> vm.closeSheet()
-                destination == BrowserDestination.TAB_GRID -> vm.openWebViewOrStart()
-                destination == BrowserDestination.WEB_VIEW -> {
-                    val wv = activeTab?.let { engine.peek(it.id) }
-                    if (wv != null && wv.canGoBack()) wv.goBack()
-                    else vm.openStartPage()
-                }
-                else -> vm.showSheet(ActiveSheet.ExitConfirm)
+            } catch (_: CancellationException) {
+                backProgress.animateTo(0f, VelaMotion.snappySpring())
             }
         }
 
@@ -472,157 +500,182 @@ class MainActivity : ComponentActivity() {
 
             Scaffold(
                 containerColor = Vela.colors.canvas,
-                snackbarHost = { SnackbarHost(snackbarHost) }
+                snackbarHost = {
+                    SnackbarHost(snackbarHost) { data ->
+                        LiquidGlassToast(data = data)
+                    }
+                }
             ) { _ ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    when (destination) {
-                        BrowserDestination.START_PAGE -> {
-                            StartPage(
-                                favorites = favorites,
-                                readingList = readingList,
-                                recentHistory = history,
-                                activeGroupName = activeGroupName,
-                                trackersBlocked = config.trackersBlockedTotal,
-                                wallpaperPath = config.wallpaperPath,
-                                isPrivate = privateMode,
-                                isDarkMode = effectiveDark,
-                                onToggleTheme = { vm.toggleDayNight(effectiveDark) },
-                                onOpenTabGrid = { vm.openTabGrid() },
-                                onOpenUrl = { url, title -> vm.openNewTab(url, title, privateMode) },
-                                onEditFavorite = { fav ->
-                                    vm.showSheet(
-                                        ActiveSheet.FavoriteEditor(
-                                            existingId = fav?.id,
-                                            title = fav?.title.orEmpty(),
-                                            url = fav?.url.orEmpty()
-                                        )
-                                    )
-                                },
-                                onOpenReadingList = { vm.showSheet(ActiveSheet.Library(LibraryTab.READING_LIST)) }
-                            )
-                        }
+                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalSharedTransitionScope provides this) {
+                        val activeDestBackProgress = if (addressOpen || sheet !is ActiveSheet.None || findBar.visible) 0f else backProgress.value
+                        val addressBackProgress = if (addressOpen) backProgress.value else 0f
+                        val reduceMotion = Vela.capabilities.reduceMotion
 
-                        BrowserDestination.WEB_VIEW -> {
-                            val current = activeTab
-                            if (current != null) {
-                                WebViewport(
-                                    tab = current,
-                                    findBar = findBar,
-                                    provideWebView = { t -> engine.getOrCreate(t.id, t.url, t.isPrivate) },
-                                    onRefresh = {
-                                        val wv = engine.peek(current.id)
-                                        if (wv != null && current.url.isNotBlank()) wv.loadUrl(current.url)
-                                    },
-                                    onFindQueryChange = { q ->
-                                        vm.updateFindQuery(q)
-                                        val wv = engine.peek(current.id)
-                                        wv?.setFindListener { active, total, _ ->
-                                            vm.updateFindResults(active, total)
+                        Box(modifier = Modifier.fillMaxSize()) {
+                            AnimatedContent(
+                                targetState = destination,
+                                transitionSpec = { destinationTransform(initialState, targetState, reduceMotion) },
+                                label = "velaDestinationTransition",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .velaDepthRecede(active = addressOpen || sheet !is ActiveSheet.None)
+                                    .interactiveBackPreview(activeDestBackProgress, backEdge)
+                            ) { target ->
+                                CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+                                    when (target) {
+                                        BrowserDestination.START_PAGE -> {
+                                            StartPage(
+                                                favorites = favorites,
+                                                readingList = readingList,
+                                                recentHistory = history,
+                                                activeGroupName = activeGroupName,
+                                                activeTabId = activeTabId,
+                                                trackersBlocked = config.trackersBlockedTotal,
+                                                wallpaperPath = config.wallpaperPath,
+                                                isPrivate = privateMode,
+                                                isDarkMode = effectiveDark,
+                                                onToggleTheme = { vm.toggleDayNight(effectiveDark) },
+                                                onOpenTabGrid = { vm.openTabGrid() },
+                                                onOpenUrl = { url, title -> vm.openNewTab(url, title, privateMode) },
+                                                onEditFavorite = { fav ->
+                                                    vm.showSheet(
+                                                        ActiveSheet.FavoriteEditor(
+                                                            existingId = fav?.id,
+                                                            title = fav?.title.orEmpty(),
+                                                            url = fav?.url.orEmpty()
+                                                        )
+                                                    )
+                                                },
+                                                onOpenReadingList = { vm.showSheet(ActiveSheet.Library(LibraryTab.READING_LIST)) }
+                                            )
                                         }
-                                        if (q.isNotBlank()) wv?.findAllAsync(q) else wv?.clearMatches()
-                                    },
-                                    onFindNext = { engine.peek(current.id)?.findNext(true) },
-                                    onFindPrev = { engine.peek(current.id)?.findNext(false) },
-                                    onFindClose = {
-                                        engine.peek(current.id)?.clearMatches()
-                                        vm.closeFindBar()
+
+                                        BrowserDestination.WEB_VIEW -> {
+                                            val current = activeTab
+                                            if (current != null) {
+                                                WebViewport(
+                                                    tab = current,
+                                                    findBar = findBar,
+                                                    provideWebView = { t -> engine.getOrCreate(t.id, t.url, t.isPrivate) },
+                                                    onRefresh = {
+                                                        val wv = engine.peek(current.id)
+                                                        if (wv != null && current.url.isNotBlank()) wv.loadUrl(current.url)
+                                                    },
+                                                    onFindQueryChange = { q ->
+                                                        vm.updateFindQuery(q)
+                                                        val wv = engine.peek(current.id)
+                                                        wv?.setFindListener { active, total, _ ->
+                                                            vm.updateFindResults(active, total)
+                                                        }
+                                                        if (q.isNotBlank()) wv?.findAllAsync(q) else wv?.clearMatches()
+                                                    },
+                                                    onFindNext = { engine.peek(current.id)?.findNext(true) },
+                                                    onFindPrev = { engine.peek(current.id)?.findNext(false) },
+                                                    onFindClose = {
+                                                        engine.peek(current.id)?.clearMatches()
+                                                        vm.closeFindBar()
+                                                    }
+                                                )
+                                            } else {
+                                                LaunchedEffect(Unit) { vm.openStartPage() }
+                                            }
+                                        }
+
+                                        BrowserDestination.TAB_GRID -> {
+                                            TabGridScreen(
+                                                tabs = visibleTabs,
+                                                activeTabId = activeTabId,
+                                                groups = groups,
+                                                activeGroupId = activeGroupId,
+                                                isPrivate = privateMode,
+                                                thumbnailFor = { engine.getThumbnail(it) },
+                                                onSelectTab = { vm.selectTab(it) },
+                                                onCloseTab = { vm.closeTab(it) },
+                                                onTogglePin = { vm.togglePinTab(it) },
+                                                onCopyLink = { url -> copyToClipboard(url) },
+                                                onMoveTab = { id -> vm.showSheet(ActiveSheet.MoveTab(id)) },
+                                                onNewTab = { vm.openNewTab(isPrivate = privateMode) },
+                                                onSelectGroup = { vm.selectGroup(it) },
+                                                onCreateGroup = { vm.showSheet(ActiveSheet.GroupEditor()) },
+                                                onRenameGroup = { g -> vm.showSheet(ActiveSheet.GroupEditor(g.id, g.name)) },
+                                                onDeleteGroup = { g ->
+                                                    val count = tabs.count { !it.isPrivate && it.groupId == g.id }
+                                                    vm.showSheet(ActiveSheet.DeleteGroupConfirm(g.id, g.name, count))
+                                                },
+                                                onTogglePrivate = { vm.togglePrivateMode(it) },
+                                                onCloseAll = { vm.showSheet(ActiveSheet.CloseAllConfirm) },
+                                                onDone = { vm.openWebViewOrStart() }
+                                            )
+                                        }
                                     }
+                                }
+                            }
+
+                            // Safari Floating Bottom Toolbar (visible on Start Page and WebView)
+                            FloatingToolbar(
+                                visible = destination != BrowserDestination.TAB_GRID && toolbarVisible && !addressOpen && !findBar.visible,
+                                tab = activeTab,
+                                tabCount = visibleTabs.size.coerceAtLeast(1),
+                                isPrivate = privateMode,
+                                onAddressTap = {
+                                    val initial = activeTab?.takeIf { !it.isStartPage }?.url.orEmpty()
+                                    vm.openAddressOverlay(initial)
+                                },
+                                onReloadOrStop = {
+                                    val t = activeTab ?: return@FloatingToolbar
+                                    val wv = engine.peek(t.id) ?: return@FloatingToolbar
+                                    if (t.isLoading) wv.stopLoading() else wv.reload()
+                                },
+                                onSwipeTabDelta = { delta -> vm.switchTabByDelta(delta) },
+                                onBack = { activeTab?.let { engine.peek(it.id)?.goBack() } },
+                                onForward = { activeTab?.let { engine.peek(it.id)?.goForward() } },
+                                onOpenMenu = { vm.showSheet(ActiveSheet.PageMenu) },
+                                onOpenLibrary = { vm.showSheet(ActiveSheet.Library(LibraryTab.BOOKMARKS)) },
+                                onOpenTabs = {
+                                    activeTab?.let { engine.captureThumbnail(it.id) }
+                                    vm.openTabGrid()
+                                },
+                                modifier = Modifier.align(Alignment.BottomCenter)
+                            )
+
+                            // Keyboard-anchored Address Overlay with matched-geometry morph from Address Pill
+                            AddressOverlay(
+                                visible = addressOpen,
+                                draft = addressDraft,
+                                clipboardUrl = clipboardUrl,
+                                suggestions = suggestions,
+                                isPrivate = privateMode,
+                                backProgress = addressBackProgress,
+                                backEdge = backEdge,
+                                onDraftChange = { vm.updateAddressDraft(it) },
+                                onSubmit = { vm.navigateInActiveTab(it) },
+                                onVoiceSearch = { launchVoiceSearch() },
+                                onDismiss = { vm.closeAddressOverlay() }
+                            )
+
+                            // Active Bottom Sheets & Dialogs
+                            RenderActiveSheet(
+                                sheet = sheet,
+                                activeTab = activeTab,
+                                config = config,
+                                groups = groups,
+                                bookmarks = bookmarks,
+                                readingList = readingList,
+                                history = history,
+                                downloads = downloads,
+                                effectiveDark = effectiveDark,
+                                isSpeaking = isSpeaking
+                            )
+
+                            pendingPerm?.let { req ->
+                                SitePermissionDialog(
+                                    request = req,
+                                    onAllow = { vm.resolvePermission(true) },
+                                    onBlock = { vm.resolvePermission(false) }
                                 )
-                            } else {
-                                vm.openStartPage()
                             }
                         }
-
-                        BrowserDestination.TAB_GRID -> {
-                            TabGridScreen(
-                                tabs = visibleTabs,
-                                activeTabId = activeTabId,
-                                groups = groups,
-                                activeGroupId = activeGroupId,
-                                isPrivate = privateMode,
-                                thumbnailFor = { engine.getThumbnail(it) },
-                                onSelectTab = { vm.selectTab(it) },
-                                onCloseTab = { vm.closeTab(it) },
-                                onTogglePin = { vm.togglePinTab(it) },
-                                onCopyLink = { url -> copyToClipboard(url) },
-                                onMoveTab = { id -> vm.showSheet(ActiveSheet.MoveTab(id)) },
-                                onNewTab = { vm.openNewTab(isPrivate = privateMode) },
-                                onSelectGroup = { vm.selectGroup(it) },
-                                onCreateGroup = { vm.showSheet(ActiveSheet.GroupEditor()) },
-                                onRenameGroup = { g -> vm.showSheet(ActiveSheet.GroupEditor(g.id, g.name)) },
-                                onDeleteGroup = { g ->
-                                    val count = tabs.count { !it.isPrivate && it.groupId == g.id }
-                                    vm.showSheet(ActiveSheet.DeleteGroupConfirm(g.id, g.name, count))
-                                },
-                                onTogglePrivate = { vm.togglePrivateMode(it) },
-                                onCloseAll = { vm.showSheet(ActiveSheet.CloseAllConfirm) },
-                                onDone = { vm.openWebViewOrStart() }
-                            )
-                        }
-                    }
-
-                    // Safari Floating Bottom Toolbar (visible on Start Page and WebView)
-                    if (destination != BrowserDestination.TAB_GRID) {
-                        FloatingToolbar(
-                            visible = toolbarVisible && !addressOpen && !findBar.visible,
-                            tab = activeTab,
-                            tabCount = visibleTabs.size.coerceAtLeast(1),
-                            isPrivate = privateMode,
-                            onAddressTap = {
-                                val initial = activeTab?.takeIf { !it.isStartPage }?.url.orEmpty()
-                                vm.openAddressOverlay(initial)
-                            },
-                            onReloadOrStop = {
-                                val t = activeTab ?: return@FloatingToolbar
-                                val wv = engine.peek(t.id) ?: return@FloatingToolbar
-                                if (t.isLoading) wv.stopLoading() else wv.reload()
-                            },
-                            onSwipeTabDelta = { delta -> vm.switchTabByDelta(delta) },
-                            onBack = { activeTab?.let { engine.peek(it.id)?.goBack() } },
-                            onForward = { activeTab?.let { engine.peek(it.id)?.goForward() } },
-                            onOpenMenu = { vm.showSheet(ActiveSheet.PageMenu) },
-                            onOpenLibrary = { vm.showSheet(ActiveSheet.Library(LibraryTab.BOOKMARKS)) },
-                            onOpenTabs = {
-                                activeTab?.let { engine.captureThumbnail(it.id) }
-                                vm.openTabGrid()
-                            },
-                            modifier = Modifier.align(Alignment.BottomCenter)
-                        )
-                    }
-
-                    // Keyboard-anchored Address Overlay
-                    AddressOverlay(
-                        visible = addressOpen,
-                        draft = addressDraft,
-                        clipboardUrl = clipboardUrl,
-                        suggestions = suggestions,
-                        isPrivate = privateMode,
-                        onDraftChange = { vm.updateAddressDraft(it) },
-                        onSubmit = { vm.navigateInActiveTab(it) },
-                        onVoiceSearch = { launchVoiceSearch() },
-                        onDismiss = { vm.closeAddressOverlay() }
-                    )
-
-                    // Active Bottom Sheets & Dialogs
-                    RenderActiveSheet(
-                        sheet = sheet,
-                        activeTab = activeTab,
-                        config = config,
-                        groups = groups,
-                        bookmarks = bookmarks,
-                        readingList = readingList,
-                        history = history,
-                        downloads = downloads,
-                        effectiveDark = effectiveDark,
-                        isSpeaking = isSpeaking
-                    )
-
-                    pendingPerm?.let { req ->
-                        SitePermissionDialog(
-                            request = req,
-                            onAllow = { vm.resolvePermission(true) },
-                            onBlock = { vm.resolvePermission(false) }
-                        )
                     }
                 }
             }

@@ -2,6 +2,7 @@ package com.example.features
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,15 +27,16 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -44,11 +46,14 @@ import com.example.R
 import com.example.core.DownloadItemUi
 import com.example.core.DownloadStatus
 import com.example.design.GroupedCard
+import com.example.design.LiquidProgressBar
 import com.example.design.SheetHandle
 import com.example.design.SheetSpacer
 import com.example.design.SheetSurface
 import com.example.design.Vela
 import com.example.design.VelaDivider
+import com.example.design.rubberBandOverscroll
+import com.example.design.velaPressScale
 import com.example.engine.DownloadEngine
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -94,7 +99,13 @@ fun DownloadsSheet(
                     )
                 }
             } else {
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 460.dp)) {
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 460.dp)
+                        .clipToBounds()
+                        .rubberBandOverscroll(maxPullPx = 110f)
+                ) {
                     item {
                         GroupedCard {
                             items.forEachIndexed { idx, item ->
@@ -193,12 +204,11 @@ private fun DownloadRow(
             }
         }
         if (item.status == DownloadStatus.RUNNING) {
-            Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(
-                progress = { item.progressFraction },
-                color = colors.accent,
-                trackColor = colors.hairline,
-                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 12.dp).height(3.dp)
+            Spacer(Modifier.height(8.dp))
+            LiquidProgressBar(
+                progress = item.progressFraction,
+                modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 12.dp),
+                height = 5.dp
             )
         }
     }
@@ -210,9 +220,14 @@ private fun IconAction(
     cd: String,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(48.dp).clip(CircleShape).clickable { onClick() }
+        modifier = Modifier
+            .size(48.dp)
+            .velaPressScale(interaction, pressedScale = 0.86f)
+            .clip(CircleShape)
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
     ) {
         Icon(icon, contentDescription = cd, tint = Vela.colors.inkSecondary, modifier = Modifier.size(20.dp))
     }

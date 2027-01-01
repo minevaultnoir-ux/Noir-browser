@@ -2,6 +2,7 @@ package com.example.features
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -38,6 +39,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
@@ -51,8 +53,7 @@ import com.example.core.HistoryRecord
 import com.example.core.LibraryTab
 import com.example.core.ReadingRecord
 import com.example.core.UrlResolver
-import com.example.design.GlassSegmentItem
-import com.example.design.GlassSegmentedTrack
+import com.example.design.GlassSegmentedControl
 import com.example.design.GlassTone
 import com.example.design.GroupedCard
 import com.example.design.SheetHandle
@@ -61,6 +62,8 @@ import com.example.design.SheetSurface
 import com.example.design.Vela
 import com.example.design.VelaDivider
 import com.example.design.liquidGlass
+import com.example.design.rubberBandOverscroll
+import com.example.design.velaPressScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -118,21 +121,17 @@ fun LibrarySheet(
             SheetSpacer(10.dp)
 
             // Segmented control: Bookmarks | Reading List | History
-            GlassSegmentedTrack {
-                val tabs = listOf(
-                    LibraryTab.BOOKMARKS to R.string.library_bookmarks,
-                    LibraryTab.READING_LIST to R.string.library_reading,
-                    LibraryTab.HISTORY to R.string.library_history
-                )
-                tabs.forEach { (tab, labelRes) ->
-                    GlassSegmentItem(
-                        label = stringResource(labelRes),
-                        selected = selectedTab == tab,
-                        onClick = { selectedTab = tab },
-                        testTag = "library_tab_${tab.name.lowercase()}"
-                    )
-                }
-            }
+            val libraryTabs = listOf(LibraryTab.BOOKMARKS, LibraryTab.READING_LIST, LibraryTab.HISTORY)
+            GlassSegmentedControl(
+                options = listOf(
+                    stringResource(R.string.library_bookmarks),
+                    stringResource(R.string.library_reading),
+                    stringResource(R.string.library_history)
+                ),
+                selectedIndex = libraryTabs.indexOf(selectedTab).coerceAtLeast(0),
+                onSelect = { selectedTab = libraryTabs[it] },
+                testTags = libraryTabs.map { "library_tab_${it.name.lowercase()}" }
+            )
 
             SheetSpacer(10.dp)
 
@@ -169,7 +168,13 @@ fun LibrarySheet(
 
             SheetSpacer(12.dp)
 
-            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 420.dp)) {
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 180.dp, max = 420.dp)
+                    .clipToBounds()
+                    .rubberBandOverscroll(maxPullPx = 110f)
+            ) {
                 when (selectedTab) {
                     LibraryTab.BOOKMARKS -> {
                         val filtered = bookmarks.filter {
@@ -270,12 +275,14 @@ private fun LibraryRow(
             Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium), color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        val delInteraction = remember { MutableInteractionSource() }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(48.dp)
+                .velaPressScale(delInteraction, pressedScale = 0.85f)
                 .clip(CircleShape)
-                .clickable { onDelete() }
+                .clickable(interactionSource = delInteraction, indication = null) { onDelete() }
         ) {
             Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.action_delete), tint = colors.inkSecondary, modifier = Modifier.size(19.dp))
         }

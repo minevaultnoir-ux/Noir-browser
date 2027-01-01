@@ -2,6 +2,7 @@ package com.example.features
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DarkMode
@@ -33,16 +33,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,10 +51,11 @@ import com.example.core.AutoClosePolicy
 import com.example.core.BrowserConfig
 import com.example.core.SearchProvider
 import com.example.core.ThemeMode
-import com.example.design.GlassSegmentItem
-import com.example.design.GlassSegmentedTrack
+import com.example.design.GlassSegmentedControl
 import com.example.design.GlassTone
 import com.example.design.GroupedCard
+import com.example.design.LiquidSlider
+import com.example.design.LiquidSwitch
 import com.example.design.SectionHeader
 import com.example.design.SheetHandle
 import com.example.design.SheetSpacer
@@ -66,6 +64,8 @@ import com.example.design.Vela
 import com.example.design.VelaDivider
 import com.example.design.VelaLogoMark
 import com.example.design.liquidGlass
+import com.example.design.rubberBandOverscroll
+import com.example.design.velaPressScale
 import com.example.engine.DownloadEngine
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,6 +108,8 @@ fun SettingsSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(max = 560.dp)
+                    .clipToBounds()
+                    .rubberBandOverscroll(maxPullPx = 110f)
                     .verticalScroll(rememberScrollState())
             ) {
                 // Appearance (Default: Light / Day Mode)
@@ -125,21 +127,17 @@ fun SettingsSheet(
                             Text(stringResource(R.string.settings_appearance), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = colors.ink)
                         }
                         Spacer(Modifier.height(10.dp))
-                        GlassSegmentedTrack {
-                            val items = listOf(
-                                ThemeMode.LIGHT to R.string.theme_light,
-                                ThemeMode.DARK to R.string.theme_dark,
-                                ThemeMode.SYSTEM to R.string.theme_system
-                            )
-                            items.forEach { (mode, labelRes) ->
-                                GlassSegmentItem(
-                                    label = stringResource(labelRes),
-                                    selected = config.themeMode == mode,
-                                    onClick = { onThemeChange(mode) },
-                                    testTag = "settings_theme_${mode.key}"
-                                )
-                            }
-                        }
+                        val themeModes = listOf(ThemeMode.LIGHT, ThemeMode.DARK, ThemeMode.SYSTEM)
+                        GlassSegmentedControl(
+                            options = listOf(
+                                stringResource(R.string.theme_light),
+                                stringResource(R.string.theme_dark),
+                                stringResource(R.string.theme_system)
+                            ),
+                            selectedIndex = themeModes.indexOf(config.themeMode).coerceAtLeast(0),
+                            onSelect = { onThemeChange(themeModes[it]) },
+                            testTags = themeModes.map { "settings_theme_${it.key}" }
+                        )
                     }
                     VelaDivider()
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -150,11 +148,13 @@ fun SettingsSheet(
                         }
                         Spacer(Modifier.height(10.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            val pickInteraction = remember { MutableInteractionSource() }
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
-                                    .height(44.dp)
+                                    .height(46.dp)
+                                    .velaPressScale(pickInteraction, pressedScale = 0.95f)
                                     .liquidGlass(
                                         tone = GlassTone.CHROME,
                                         shape = CircleShape,
@@ -162,23 +162,25 @@ fun SettingsSheet(
                                         borderWidth = 0.9.dp,
                                         accentRim = colors.accent.copy(alpha = 0.55f)
                                     )
-                                    .clickable { onPickWallpaper() }
+                                    .clickable(interactionSource = pickInteraction, indication = null) { onPickWallpaper() }
                             ) {
                                 Text(stringResource(R.string.settings_wallpaper_pick), style = MaterialTheme.typography.labelLarge, color = colors.accent)
                             }
                             if (config.wallpaperPath.isNotBlank()) {
+                                val resetInteraction = remember { MutableInteractionSource() }
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
                                         .weight(1f)
-                                        .height(44.dp)
+                                        .height(46.dp)
+                                        .velaPressScale(resetInteraction, pressedScale = 0.95f)
                                         .liquidGlass(
                                             tone = GlassTone.CHROME,
                                             shape = CircleShape,
                                             elevation = 4.dp,
                                             borderWidth = 0.85.dp
                                         )
-                                        .clickable { onResetWallpaper() }
+                                        .clickable(interactionSource = resetInteraction, indication = null) { onResetWallpaper() }
                                 ) {
                                     Text(stringResource(R.string.settings_wallpaper_reset), style = MaterialTheme.typography.labelLarge, color = colors.ink)
                                 }
@@ -198,15 +200,12 @@ fun SettingsSheet(
                             Text(stringResource(R.string.settings_search_engine), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = colors.ink)
                         }
                         Spacer(Modifier.height(10.dp))
-                        GlassSegmentedTrack {
-                            SearchProvider.entries.forEach { provider ->
-                                GlassSegmentItem(
-                                    label = provider.label.take(6),
-                                    selected = config.searchProvider == provider,
-                                    onClick = { onSearchProviderChange(provider) }
-                                )
-                            }
-                        }
+                        val providers = SearchProvider.entries
+                        GlassSegmentedControl(
+                            options = providers.map { it.label.take(6) },
+                            selectedIndex = providers.indexOf(config.searchProvider).coerceAtLeast(0),
+                            onSelect = { onSearchProviderChange(providers[it]) }
+                        )
                     }
                     VelaDivider()
                     SwitchRow(
@@ -223,12 +222,10 @@ fun SettingsSheet(
                             Text(stringResource(R.string.settings_text_zoom), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium), color = colors.ink, modifier = Modifier.weight(1f))
                             Text("${config.textZoom}%", style = MaterialTheme.typography.labelLarge, color = colors.accent)
                         }
-                        Slider(
+                        LiquidSlider(
                             value = config.textZoom.toFloat(),
-                            onValueChange = { onTextZoomChange(it.toInt()) },
-                            valueRange = 75f..150f,
-                            steps = 14,
-                            colors = SliderDefaults.colors(thumbColor = colors.accent, activeTrackColor = colors.accent)
+                            onValueChange = { raw -> onTextZoomChange(((raw / 5f).toInt() * 5).coerceIn(75, 150)) },
+                            valueRange = 75f..150f
                         )
                     }
                     VelaDivider()
@@ -240,25 +237,16 @@ fun SettingsSheet(
                         }
                         Spacer(Modifier.height(10.dp))
                         val policies = listOf(
-                            AutoClosePolicy.MANUAL to R.string.auto_close_manual,
-                            AutoClosePolicy.ONE_DAY to R.string.auto_close_day,
-                            AutoClosePolicy.ONE_WEEK to R.string.auto_close_week,
-                            AutoClosePolicy.ONE_MONTH to R.string.auto_close_month
+                            AutoClosePolicy.MANUAL,
+                            AutoClosePolicy.ONE_DAY,
+                            AutoClosePolicy.ONE_WEEK,
+                            AutoClosePolicy.ONE_MONTH
                         )
-                        GlassSegmentedTrack {
-                            policies.forEach { (policy, _) ->
-                                GlassSegmentItem(
-                                    label = when (policy) {
-                                        AutoClosePolicy.MANUAL -> "Off"
-                                        AutoClosePolicy.ONE_DAY -> "1d"
-                                        AutoClosePolicy.ONE_WEEK -> "1w"
-                                        AutoClosePolicy.ONE_MONTH -> "1m"
-                                    },
-                                    selected = config.autoClosePolicy == policy,
-                                    onClick = { onAutoCloseChange(policy) }
-                                )
-                            }
-                        }
+                        GlassSegmentedControl(
+                            options = listOf("Off", "1d", "1w", "1m"),
+                            selectedIndex = policies.indexOf(config.autoClosePolicy).coerceAtLeast(0),
+                            onSelect = { onAutoCloseChange(policies[it]) }
+                        )
                     }
                     VelaDivider()
                     Row(
@@ -369,10 +357,9 @@ private fun SwitchRow(
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.inkSecondary)
             }
         }
-        Switch(
+        LiquidSwitch(
             checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = colors.accent)
+            onCheckedChange = onCheckedChange
         )
     }
 }

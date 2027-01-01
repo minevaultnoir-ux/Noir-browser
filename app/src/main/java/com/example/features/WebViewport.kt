@@ -3,10 +3,16 @@ package com.example.features
 import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,14 +33,13 @@ import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.WifiOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,8 +55,13 @@ import com.example.core.FindBarState
 import com.example.core.PageErrorKind
 import com.example.core.TabSnapshot
 import com.example.design.GlassTone
+import com.example.design.LiquidGlassButton
 import com.example.design.Vela
+import com.example.design.VelaMotion
+import com.example.design.VelaSharedKeys
 import com.example.design.liquidGlass
+import com.example.design.velaPressScale
+import com.example.design.velaSharedBounds
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,6 +81,7 @@ fun WebViewport(
     Box(
         modifier = modifier
             .fillMaxSize()
+            .velaSharedBounds(VelaSharedKeys.tabCard(tab.id), cornerRadiusDp = 0f)
             .background(colors.canvas)
     ) {
         if (tab.errorKind != null) {
@@ -103,11 +114,24 @@ fun WebViewport(
             }
         }
 
-        // Find on Page floating top bar
+        // Find on Page floating top bar with liquid-morph entrance
+        val reduceMotion = Vela.capabilities.reduceMotion
         AnimatedVisibility(
             visible = findBar.visible,
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = if (reduceMotion) {
+                fadeIn(tween(VelaMotion.REDUCED_DURATION_MS))
+            } else {
+                slideInVertically(VelaMotion.liquidSpring()) { -it } +
+                    scaleIn(initialScale = 0.92f, animationSpec = VelaMotion.liquidSpring()) +
+                    fadeIn(tween(160))
+            },
+            exit = if (reduceMotion) {
+                fadeOut(tween(VelaMotion.REDUCED_DURATION_MS))
+            } else {
+                slideOutVertically(VelaMotion.snappySpring()) { -it } +
+                    scaleOut(targetScale = 0.92f) +
+                    fadeOut(tween(120))
+            },
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -147,15 +171,25 @@ fun WebViewport(
                         modifier = Modifier.padding(horizontal = 4.dp)
                     )
                 }
+                val prevInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(48.dp).clip(CircleShape).clickable { onFindPrev() }
+                    modifier = Modifier
+                        .size(48.dp)
+                        .velaPressScale(prevInteraction, pressedScale = 0.86f)
+                        .clip(CircleShape)
+                        .clickable(interactionSource = prevInteraction, indication = null) { onFindPrev() }
                 ) {
                     Icon(Icons.Outlined.KeyboardArrowUp, contentDescription = stringResource(R.string.find_prev), tint = colors.ink, modifier = Modifier.size(20.dp))
                 }
+                val nextInteraction = remember { MutableInteractionSource() }
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(48.dp).clip(CircleShape).clickable { onFindNext() }
+                    modifier = Modifier
+                        .size(48.dp)
+                        .velaPressScale(nextInteraction, pressedScale = 0.86f)
+                        .clip(CircleShape)
+                        .clickable(interactionSource = nextInteraction, indication = null) { onFindNext() }
                 ) {
                     Icon(Icons.Outlined.KeyboardArrowDown, contentDescription = stringResource(R.string.find_next), tint = colors.ink, modifier = Modifier.size(20.dp))
                 }
@@ -200,9 +234,8 @@ private fun PageErrorView(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(64.dp)
-                .clip(CircleShape)
-                .background(colors.accentSoft)
+                .size(68.dp)
+                .liquidGlass(tone = GlassTone.CHROME, shape = CircleShape, elevation = 10.dp, accentRim = colors.accent.copy(alpha = 0.35f))
         ) {
             Icon(
                 imageVector = if (kind == PageErrorKind.OFFLINE) Icons.Outlined.WifiOff else Icons.Outlined.Refresh,
@@ -226,15 +259,11 @@ private fun PageErrorView(
             textAlign = TextAlign.Center
         )
         Spacer(Modifier.height(22.dp))
-        Button(
+        LiquidGlassButton(
+            text = stringResource(R.string.error_retry),
             onClick = onRetry,
-            shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(containerColor = colors.accent),
-            modifier = Modifier.height(48.dp).testTag("error_retry_button")
-        ) {
-            Spacer(Modifier.width(8.dp))
-            Text(stringResource(R.string.error_retry), fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.width(8.dp))
-        }
+            primary = true,
+            testTag = "error_retry_button"
+        )
     }
 }

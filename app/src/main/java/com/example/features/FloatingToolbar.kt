@@ -1,17 +1,23 @@
 package com.example.features
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -44,6 +50,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -67,8 +74,14 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.TabSnapshot
 import com.example.design.GlassTone
+import com.example.design.LocalAnimatedVisibilityScope
 import com.example.design.Vela
+import com.example.design.VelaMotion
+import com.example.design.VelaSharedKeys
 import com.example.design.liquidGlass
+import com.example.design.rubberBandHorizontal
+import com.example.design.velaPressScale
+import com.example.design.velaSharedBounds
 import kotlin.math.roundToInt
 
 /**
@@ -99,41 +112,49 @@ fun FloatingToolbar(
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(
-            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+            animationSpec = VelaMotion.gentleSpring(),
             initialOffsetY = { it }
         ) + fadeIn(),
         exit = slideOutVertically(
-            animationSpec = spring(stiffness = Spring.StiffnessMedium),
+            animationSpec = VelaMotion.snappySpring(),
             targetOffsetY = { it }
         ) + fadeOut(),
         modifier = modifier
     ) {
-        Box(
-            contentAlignment = Alignment.BottomCenter,
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp)
+        CompositionLocalProvider(LocalAnimatedVisibilityScope provides this) {
+            Box(
+                contentAlignment = Alignment.BottomCenter,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
-                // Floating Safari Address Pill
-                var rawDrag by remember { mutableFloatStateOf(0f) }
-                val animatedOffset by animateFloatAsState(
-                    targetValue = rawDrag * 0.25f,
-                    animationSpec = spring(stiffness = 600f, dampingRatio = 0.78f),
-                    label = "pillDrag"
-                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp)
+                ) {
+                    // Floating Safari Address Pill
+                    var rawDrag by remember { mutableFloatStateOf(0f) }
+                    val animatedOffset by animateFloatAsState(
+                        targetValue = rubberBandHorizontal(rawDrag, limit = 54f),
+                        animationSpec = spring(stiffness = 580f, dampingRatio = 0.74f),
+                        label = "pillDrag"
+                    )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(52.dp)
-                        .offset { IntOffset(animatedOffset.roundToInt(), 0) }
-                        .liquidGlass(tone = glassTone, shape = CircleShape, elevation = 14.dp, borderWidth = 1.1.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(52.dp)
+                            .offset { IntOffset(animatedOffset.roundToInt(), 0) }
+                            .velaSharedBounds(VelaSharedKeys.ADDRESS_PILL, cornerRadiusDp = 26f)
+                            .liquidGlass(
+                                tone = glassTone,
+                                shape = CircleShape,
+                                elevation = 14.dp,
+                                borderWidth = 1.1.dp,
+                                sheenShift = (animatedOffset / 45f).coerceIn(-1f, 1f)
+                            )
                         .pointerInput(Unit) {
                             detectHorizontalDragGestures(
                                 onDragEnd = {
@@ -216,24 +237,35 @@ fun FloatingToolbar(
                             }
                         }
 
-                        // Right action: Reload / Stop on web page
+                        // Right action: Reload / Stop on web page with liquid morph
                         if (tab != null && !tab.isStartPage) {
+                            val reloadInteraction = remember { MutableInteractionSource() }
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .velaPressScale(reloadInteraction, pressedScale = 0.85f)
                                     .clip(CircleShape)
-                                    .clickable { onReloadOrStop() }
+                                    .clickable(interactionSource = reloadInteraction, indication = null) { onReloadOrStop() }
                                     .testTag("pill_reload_button")
                             ) {
-                                Icon(
-                                    imageVector = if (tab.isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh,
-                                    contentDescription = stringResource(
-                                        if (tab.isLoading) R.string.address_stop else R.string.address_reload
-                                    ),
-                                    tint = colors.ink,
-                                    modifier = Modifier.size(19.dp)
-                                )
+                                AnimatedContent(
+                                    targetState = tab.isLoading,
+                                    transitionSpec = {
+                                        (fadeIn(tween(160)) + scaleIn(initialScale = 0.65f, animationSpec = VelaMotion.bouncySpring())) togetherWith
+                                            (fadeOut(tween(110)) + scaleOut(targetScale = 0.65f))
+                                    },
+                                    label = "reloadStopMorph"
+                                ) { loading ->
+                                    Icon(
+                                        imageVector = if (loading) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                                        contentDescription = stringResource(
+                                            if (loading) R.string.address_stop else R.string.address_reload
+                                        ),
+                                        tint = colors.ink,
+                                        modifier = Modifier.size(19.dp)
+                                    )
+                                }
                             }
                         } else {
                             Spacer(Modifier.width(48.dp))
@@ -242,10 +274,15 @@ fun FloatingToolbar(
 
                     // Luminous optical progress ribbon along bottom of pill
                     if (tab != null && tab.isLoading && tab.progress in 1..99) {
+                        val animatedProgress by animateFloatAsState(
+                            targetValue = tab.progress / 100f,
+                            animationSpec = VelaMotion.floatOrReduced(Vela.capabilities.reduceMotion, dampingRatio = 0.9f, stiffness = 240f),
+                            label = "pillProgress"
+                        )
                         Box(
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
-                                .fillMaxWidth(tab.progress / 100f)
+                                .fillMaxWidth(animatedProgress.coerceIn(0.02f, 1f))
                                 .height(3.dp)
                                 .background(
                                     Brush.horizontalGradient(
@@ -299,12 +336,14 @@ fun FloatingToolbar(
                         onClick = onOpenMenu
                     )
                     // Tab count badge button
+                    val tabsInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(48.dp)
+                            .velaPressScale(tabsInteraction, pressedScale = 0.86f)
                             .clip(CircleShape)
-                            .clickable { onOpenTabs() }
+                            .clickable(interactionSource = tabsInteraction, indication = null) { onOpenTabs() }
                             .testTag("toolbar_tabs")
                     ) {
                         Box(
@@ -314,17 +353,27 @@ fun FloatingToolbar(
                                 .clip(RoundedCornerShape(6.dp))
                                 .border(1.8.dp, accent, RoundedCornerShape(6.dp))
                         ) {
-                            Text(
-                                text = tabCount.coerceAtMost(99).toString(),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = accent,
-                                lineHeight = 12.sp
-                            )
+                            AnimatedContent(
+                                targetState = tabCount.coerceAtMost(99),
+                                transitionSpec = {
+                                    (fadeIn(tween(150)) + scaleIn(initialScale = 0.7f, animationSpec = VelaMotion.bouncySpring())) togetherWith
+                                        (fadeOut(tween(100)) + scaleOut(targetScale = 1.2f))
+                                },
+                                label = "tabCountMorph"
+                            ) { count ->
+                                Text(
+                                    text = count.toString(),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = accent,
+                                    lineHeight = 12.sp
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
         }
     }
 }
@@ -338,12 +387,14 @@ private fun ToolbarActionIcon(
     testTag: String,
     onClick: () -> Unit
 ) {
+    val interaction = remember { MutableInteractionSource() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
+            .velaPressScale(interaction, enabled = enabled, pressedScale = 0.86f)
             .clip(CircleShape)
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled) { onClick() }
             .testTag(testTag)
     ) {
         Icon(

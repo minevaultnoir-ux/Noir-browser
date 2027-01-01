@@ -2,6 +2,7 @@ package com.example.features
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -42,9 +43,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -61,6 +64,8 @@ import com.example.design.SheetSurface
 import com.example.design.Vela
 import com.example.design.VelaDivider
 import com.example.design.liquidGlass
+import com.example.design.rubberBandOverscroll
+import com.example.design.velaPressScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -103,7 +108,12 @@ fun PageMenuSheet(
             SheetHandle()
             SheetSpacer(12.dp)
 
-            Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+            Column(
+                modifier = Modifier
+                    .clipToBounds()
+                    .rubberBandOverscroll(maxPullPx = 110f)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 // Quick Safari top action strip
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -130,12 +140,14 @@ fun PageMenuSheet(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
                         ) {
+                            val decInteraction = remember { MutableInteractionSource() }
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .velaPressScale(decInteraction, pressedScale = 0.85f)
                                     .clip(CircleShape)
-                                    .clickable { onZoomChange(textZoom - 10) }
+                                    .clickable(interactionSource = decInteraction, indication = null) { onZoomChange(textZoom - 10) }
                             ) {
                                 Text("A", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = colors.ink)
                             }
@@ -144,12 +156,14 @@ fun PageMenuSheet(
                                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = colors.ink
                             )
+                            val incInteraction = remember { MutableInteractionSource() }
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .velaPressScale(incInteraction, pressedScale = 0.85f)
                                     .clip(CircleShape)
-                                    .clickable { onZoomChange(textZoom + 10) }
+                                    .clickable(interactionSource = incInteraction, indication = null) { onZoomChange(textZoom + 10) }
                             ) {
                                 Text("A", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = colors.ink)
                             }
@@ -226,16 +240,18 @@ private fun QuickPillAction(
     testTag: String = ""
 ) {
     val colors = Vela.colors
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
+            .velaPressScale(interaction, enabled = enabled, pressedScale = 0.93f)
             .liquidGlass(
                 tone = GlassTone.CARD,
                 shape = RoundedCornerShape(18.dp),
                 elevation = 6.dp,
                 borderWidth = 0.85.dp
             )
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled) { onClick() }
             .padding(vertical = 12.dp, horizontal = 6.dp)
             .let { if (testTag.isNotEmpty()) it.testTag(testTag) else it }
     ) {
@@ -264,12 +280,14 @@ private fun MenuListRow(
     testTag: String = ""
 ) {
     val colors = Vela.colors
+    val interaction = remember { MutableInteractionSource() }
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
-            .clickable { onClick() }
+            .velaPressScale(interaction, pressedScale = 0.97f, pressedAlpha = 0.82f)
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
             .padding(horizontal = 14.dp)
             .let { if (testTag.isNotEmpty()) it.testTag(testTag) else it }
     ) {

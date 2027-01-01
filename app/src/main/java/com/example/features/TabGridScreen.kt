@@ -8,6 +8,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,13 +37,16 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -63,9 +67,17 @@ import com.example.core.TabGroupRecord
 import com.example.core.TabSnapshot
 import com.example.design.GlassIconButton
 import com.example.design.GlassTone
+import com.example.design.LiquidGlassMenu
+import com.example.design.LiquidGlassMenuItem
 import com.example.design.Vela
 import com.example.design.VelaLogoMark
+import com.example.design.VelaSharedKeys
 import com.example.design.liquidGlass
+import com.example.design.rubberBandOverscroll
+import com.example.design.velaPressScale
+import com.example.design.velaPressTilt
+import com.example.design.velaScrollDepth
+import com.example.design.velaSharedBounds
 
 /**
  * Safari Tab Overview:
@@ -119,10 +131,12 @@ fun TabGridScreen(
                     style = MaterialTheme.typography.headlineSmall,
                     color = colors.ink
                 )
+                val privInteraction = remember { MutableInteractionSource() }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .height(48.dp)
+                        .velaPressScale(privInteraction, pressedScale = 0.94f)
                         .liquidGlass(
                             tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                             shape = CircleShape,
@@ -130,7 +144,7 @@ fun TabGridScreen(
                             borderWidth = if (isPrivate) 1.15.dp else 0.9.dp,
                             accentRim = if (isPrivate) colors.privateAccent else null
                         )
-                        .clickable { onTogglePrivate(!isPrivate) }
+                        .clickable(interactionSource = privInteraction, indication = null) { onTogglePrivate(!isPrivate) }
                         .padding(horizontal = 14.dp)
                         .testTag("tabs_private_toggle")
                 ) {
@@ -161,18 +175,25 @@ fun TabGridScreen(
                     groups.forEach { group ->
                         val selected = group.id == activeGroupId
                         var menuOpen by remember(group.id) { mutableStateOf(false) }
+                        val chipInteraction = remember { MutableInteractionSource() }
                         Box {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .height(42.dp)
+                                    .minimumInteractiveComponentSize()
+                                    .then(
+                                        if (selected) Modifier.velaSharedBounds(VelaSharedKeys.GROUP_CHIP, cornerRadiusDp = 24f)
+                                        else Modifier
+                                    )
+                                    .velaPressScale(chipInteraction, pressedScale = 0.93f)
                                     .liquidGlass(
                                         tone = if (selected) GlassTone.ACCENT else GlassTone.CHROME,
                                         shape = CircleShape,
                                         elevation = if (selected) 8.dp else 5.dp,
                                         borderWidth = 0.85.dp
                                     )
-                                    .clickable {
+                                    .clickable(interactionSource = chipInteraction, indication = null) {
                                         if (selected && groups.size > 1) menuOpen = true
                                         else onSelectGroup(group.id)
                                     }
@@ -192,16 +213,19 @@ fun TabGridScreen(
                                     color = if (selected) Color.White else colors.ink
                                 )
                             }
-                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.tabs_rename_group)) },
+                            LiquidGlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                LiquidGlassMenuItem(
+                                    text = stringResource(R.string.tabs_rename_group),
+                                    icon = Icons.Outlined.Edit,
                                     onClick = {
                                         menuOpen = false
                                         onRenameGroup(group)
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.tabs_delete_group), color = colors.destructive) },
+                                LiquidGlassMenuItem(
+                                    text = stringResource(R.string.tabs_delete_group),
+                                    icon = Icons.Outlined.DeleteOutline,
+                                    destructive = true,
                                     onClick = {
                                         menuOpen = false
                                         onDeleteGroup(group)
@@ -211,10 +235,13 @@ fun TabGridScreen(
                         }
                     }
 
+                    val newGroupInteraction = remember { MutableInteractionSource() }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .height(42.dp)
+                            .minimumInteractiveComponentSize()
+                            .velaPressScale(newGroupInteraction, pressedScale = 0.93f)
                             .liquidGlass(
                                 tone = GlassTone.CHROME,
                                 shape = CircleShape,
@@ -222,7 +249,7 @@ fun TabGridScreen(
                                 borderWidth = 0.9.dp,
                                 accentRim = accent.copy(alpha = 0.5f)
                             )
-                            .clickable { onCreateGroup() }
+                            .clickable(interactionSource = newGroupInteraction, indication = null) { onCreateGroup() }
                             .padding(horizontal = 14.dp)
                             .testTag("tabs_new_group_button")
                     ) {
@@ -253,18 +280,22 @@ fun TabGridScreen(
                     )
                 }
             } else {
+                var gridOverscrollPx by remember { mutableFloatStateOf(0f) }
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 104.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .rubberBandOverscroll(onOffsetChanged = { gridOverscrollPx = it })
                 ) {
                     items(tabs, key = { it.id }) { tab ->
                         TabPreviewCard(
                             tab = tab,
                             isActive = tab.id == activeTabId,
                             accent = accent,
+                            overscrollPx = gridOverscrollPx,
                             thumbnail = thumbnailFor(tab.id),
                             onSelect = { onSelectTab(tab.id) },
                             onClose = { onCloseTab(tab.id) },
@@ -295,45 +326,50 @@ fun TabGridScreen(
                 testTag = "tabs_add_button"
             )
 
+            val closeAllInteraction = remember { MutableInteractionSource() }
+            val hasUnpinned = tabs.any { !it.isPinned }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .height(48.dp)
+                    .velaPressScale(closeAllInteraction, enabled = hasUnpinned, pressedScale = 0.94f)
                     .liquidGlass(
                         tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                         shape = CircleShape,
                         elevation = 10.dp,
                         borderWidth = 1.dp
                     )
-                    .clickable(enabled = tabs.any { !it.isPinned }) { onCloseAll() }
+                    .clickable(interactionSource = closeAllInteraction, indication = null, enabled = hasUnpinned) { onCloseAll() }
                     .padding(horizontal = 16.dp)
                     .testTag("tabs_close_all_button")
             ) {
                 Icon(
                     imageVector = Icons.Outlined.DeleteOutline,
                     contentDescription = null,
-                    tint = if (tabs.any { !it.isPinned }) colors.destructive else colors.inkSecondary.copy(alpha = 0.4f),
+                    tint = if (hasUnpinned) colors.destructive else colors.inkSecondary.copy(alpha = 0.4f),
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(Modifier.width(6.dp))
                 Text(
                     text = stringResource(R.string.tabs_close_all),
                     style = MaterialTheme.typography.labelLarge,
-                    color = if (tabs.any { !it.isPinned }) colors.destructive else colors.inkSecondary.copy(alpha = 0.4f)
+                    color = if (hasUnpinned) colors.destructive else colors.inkSecondary.copy(alpha = 0.4f)
                 )
             }
 
+            val doneInteraction = remember { MutableInteractionSource() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .height(48.dp)
+                    .velaPressScale(doneInteraction, pressedScale = 0.93f)
                     .liquidGlass(
                         tone = GlassTone.ACCENT,
                         shape = CircleShape,
                         elevation = 10.dp,
                         borderWidth = 1.dp
                     )
-                    .clickable { onDone() }
+                    .clickable(interactionSource = doneInteraction, indication = null) { onDone() }
                     .padding(horizontal = 20.dp)
                     .testTag("tabs_done_button")
             ) {
@@ -353,6 +389,7 @@ private fun TabPreviewCard(
     tab: TabSnapshot,
     isActive: Boolean,
     accent: Color,
+    overscrollPx: Float = 0f,
     thumbnail: Bitmap?,
     onSelect: () -> Unit,
     onClose: () -> Unit,
@@ -363,10 +400,18 @@ private fun TabPreviewCard(
     val colors = Vela.colors
     var menuOpen by remember { mutableStateOf(false) }
 
+    val cardInteraction = remember { MutableInteractionSource() }
     Box {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .then(
+                    if (isActive) Modifier.velaSharedBounds(VelaSharedKeys.tabCard(tab.id), cornerRadiusDp = 22f)
+                    else Modifier
+                )
+                .velaScrollDepth(overscrollPx, maxDegrees = 5.5f)
+                .velaPressTilt(cardInteraction, tiltDegrees = 4f)
+                .velaPressScale(cardInteraction, pressedScale = 0.96f)
                 .liquidGlass(
                     tone = GlassTone.CARD,
                     shape = RoundedCornerShape(22.dp),
@@ -375,6 +420,8 @@ private fun TabPreviewCard(
                     accentRim = if (isActive) accent else null
                 )
                 .combinedClickable(
+                    interactionSource = cardInteraction,
+                    indication = null,
                     onClick = onSelect,
                     onLongClick = { menuOpen = true }
                 )
@@ -405,12 +452,15 @@ private fun TabPreviewCard(
                     modifier = Modifier.weight(1f)
                 )
                 if (!tab.isPinned) {
+                    val closeInteraction = remember { MutableInteractionSource() }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
+                            .velaPressScale(closeInteraction, pressedScale = 0.85f)
                             .clip(CircleShape)
-                            .clickable { onClose() }
+                            .clickable(interactionSource = closeInteraction, indication = null) { onClose() }
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
@@ -470,26 +520,31 @@ private fun TabPreviewCard(
             }
         }
 
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(if (tab.isPinned) R.string.tabs_unpin else R.string.tabs_pin)) },
+        LiquidGlassMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            LiquidGlassMenuItem(
+                text = stringResource(if (tab.isPinned) R.string.tabs_unpin else R.string.tabs_pin),
+                icon = Icons.Outlined.PushPin,
                 onClick = { menuOpen = false; onTogglePin() }
             )
             if (!tab.isPrivate) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.tabs_move_group)) },
+                LiquidGlassMenuItem(
+                    text = stringResource(R.string.tabs_move_group),
+                    icon = Icons.Outlined.DriveFileMove,
                     onClick = { menuOpen = false; onMoveGroup() }
                 )
             }
             if (!tab.isStartPage) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.tabs_copy_link)) },
+                LiquidGlassMenuItem(
+                    text = stringResource(R.string.tabs_copy_link),
+                    icon = Icons.Outlined.ContentCopy,
                     onClick = { menuOpen = false; onCopyLink() }
                 )
             }
             if (!tab.isPinned) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.tabs_close), color = colors.destructive) },
+                LiquidGlassMenuItem(
+                    text = stringResource(R.string.tabs_close),
+                    icon = Icons.Outlined.Close,
+                    destructive = true,
                     onClick = { menuOpen = false; onClose() }
                 )
             }

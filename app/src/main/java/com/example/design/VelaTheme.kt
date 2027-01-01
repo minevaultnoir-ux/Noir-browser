@@ -63,7 +63,11 @@ fun VelaTheme(
         )
     }
 
-    CompositionLocalProvider(LocalVelaColors provides palette) {
+    val capabilities = rememberVelaCapabilities()
+    CompositionLocalProvider(
+        LocalVelaColors provides palette,
+        LocalVelaCapabilities provides capabilities
+    ) {
         MaterialTheme(
             colorScheme = scheme,
             typography = VelaTypography,
@@ -76,4 +80,9 @@ fun VelaTheme(
 object Vela {
     val colors: VelaColors
         @Composable get() = LocalVelaColors.current
+
+    val capabilities: VelaCapabilities
+        @Composable get() = LocalVelaCapabilities.current
+
+    val motion: VelaMotion get() = VelaMotion
 }

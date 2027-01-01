@@ -3,6 +3,7 @@ package com.example.features
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,18 +21,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,7 +37,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -55,6 +54,9 @@ import com.example.core.ReaderTheme
 import com.example.core.TabGroupRecord
 import com.example.design.GlassTone
 import com.example.design.GroupedCard
+import com.example.design.LiquidGlassButton
+import com.example.design.LiquidGlassDialog
+import com.example.design.LiquidGlassTextField
 import com.example.design.SheetHandle
 import com.example.design.SheetSpacer
 import com.example.design.SheetSurface
@@ -62,6 +64,8 @@ import com.example.design.Vela
 import com.example.design.VelaDivider
 import com.example.design.VelaLogoMark
 import com.example.design.liquidGlass
+import com.example.design.rubberBandOverscroll
+import com.example.design.velaPressScale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,32 +77,47 @@ fun ReaderModeSheet(
     var readerTheme by remember { mutableStateOf(ReaderTheme.LIGHT) }
     var fontSize by remember { mutableFloatStateOf(17f) }
 
-    val (bg, fg, sub) = when (readerTheme) {
-        ReaderTheme.LIGHT -> Triple(Color(0xFFFFFFFF), Color(0xFF111111), Color(0xFF666666))
-        ReaderTheme.SEPIA -> Triple(Color(0xFFF6EFE1), Color(0xFF3E3021), Color(0xFF7B6751))
-        ReaderTheme.DARK -> Triple(Color(0xFF18181A), Color(0xFFF2F2F7), Color(0xFF98989F))
+    val (topBg, bottomBg, fg, sub) = when (readerTheme) {
+        ReaderTheme.LIGHT -> ReaderColors(Color(0xF5FFFFFF), Color(0xECF4F6FA), Color(0xFF111111), Color(0xFF666666))
+        ReaderTheme.SEPIA -> ReaderColors(Color(0xF6F8F1E3), Color(0xECECE0C8), Color(0xFF3E3021), Color(0xFF7B6751))
+        ReaderTheme.DARK -> ReaderColors(Color(0xF21E1E22), Color(0xEC111114), Color(0xFFF2F2F7), Color(0xFF98989F))
     }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = bg,
+        containerColor = Color.Transparent,
         dragHandle = null
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(bg)
-                .padding(horizontal = 22.dp, vertical = 14.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
+                .clip(RoundedCornerShape(32.dp))
+                .background(Brush.verticalGradient(listOf(topBg, bottomBg)))
+                .border(
+                    width = 1.1.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = if (readerTheme == ReaderTheme.DARK) 0.35f else 0.9f),
+                            Vela.colors.glassRimMid,
+                            Vela.colors.glassRimEnd
+                        )
+                    ),
+                    shape = RoundedCornerShape(32.dp)
+                )
+                .padding(horizontal = 20.dp, vertical = 14.dp)
+                .navigationBarsPadding()
+                .testTag("reader_mode_sheet")
         ) {
             SheetHandle()
-            SheetSpacer(10.dp)
+            SheetSpacer(12.dp)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     ReaderTheme.entries.forEach { t ->
                         val chipBg = when (t) {
                             ReaderTheme.LIGHT -> Color(0xFFF2F2F7)
@@ -106,27 +125,41 @@ fun ReaderModeSheet(
                             ReaderTheme.DARK -> Color(0xFF2C2C2E)
                         }
                         val selected = readerTheme == t
+                        val interaction = remember { MutableInteractionSource() }
                         Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(chipBg)
-                                .border(
-                                    width = if (selected) 2.dp else 0.75.dp,
-                                    color = if (selected) Vela.colors.accent else fg.copy(alpha = 0.2f),
-                                    shape = CircleShape
-                                )
-                                .clickable { readerTheme = t }
-                        )
+                                .minimumInteractiveComponentSize()
+                                .velaPressScale(interaction, pressedScale = 0.88f)
+                                .clickable(interactionSource = interaction, indication = null) { readerTheme = t }
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(chipBg)
+                                    .border(
+                                        width = if (selected) 2.2.dp else 0.8.dp,
+                                        color = if (selected) Vela.colors.accent else fg.copy(alpha = 0.22f),
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { fontSize = (fontSize - 2f).coerceAtLeast(14f) }) { Text("A-", color = fg) }
-                    TextButton(onClick = { fontSize = (fontSize + 2f).coerceAtMost(24f) }) { Text("A+", color = fg) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ReaderFontPill("A-", fg) { fontSize = (fontSize - 2f).coerceAtLeast(14f) }
+                    ReaderFontPill("A+", fg) { fontSize = (fontSize + 2f).coerceAtMost(24f) }
                 }
             }
-            SheetSpacer(10.dp)
-            Column(modifier = Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState())) {
+            SheetSpacer(12.dp)
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 520.dp)
+                    .clipToBounds()
+                    .rubberBandOverscroll(maxPullPx = 110f)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = article.title,
                     fontSize = (fontSize + 7).sp,
@@ -155,6 +188,32 @@ fun ReaderModeSheet(
     }
 }
 
+private data class ReaderColors(
+    val topBg: Color,
+    val bottomBg: Color,
+    val fg: Color,
+    val sub: Color
+)
+
+@Composable
+private fun ReaderFontPill(label: String, fg: Color, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(40.dp)
+            .minimumInteractiveComponentSize()
+            .velaPressScale(interaction, pressedScale = 0.90f)
+            .clip(CircleShape)
+            .background(fg.copy(alpha = 0.08f))
+            .border(0.75.dp, fg.copy(alpha = 0.16f), CircleShape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 16.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.labelLarge, color = fg)
+    }
+}
+
 @Composable
 fun FavoriteEditorDialog(
     isEdit: Boolean,
@@ -166,41 +225,44 @@ fun FavoriteEditorDialog(
 ) {
     var title by remember { mutableStateOf(initialTitle) }
     var url by remember { mutableStateOf(initialUrl) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (isEdit) R.string.favorite_edit else R.string.favorite_new)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text(stringResource(R.string.favorite_title_label)) },
-                    singleLine = true
-                )
-                OutlinedTextField(
-                    value = url,
-                    onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.favorite_url_label)) },
-                    singleLine = true
+    LiquidGlassDialog(
+        title = stringResource(if (isEdit) R.string.favorite_edit else R.string.favorite_new),
+        onDismiss = onDismiss,
+        actions = {
+            if (onDelete != null) {
+                LiquidGlassButton(
+                    text = stringResource(R.string.action_delete),
+                    onClick = onDelete,
+                    primary = false,
+                    destructive = true
                 )
             }
-        },
-        dismissButton = {
-            Row {
-                if (onDelete != null) {
-                    TextButton(onClick = onDelete) {
-                        Text(stringResource(R.string.action_delete), color = Vela.colors.destructive)
-                    }
-                }
-                TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
-            }
-        },
-        confirmButton = {
-            TextButton(enabled = url.isNotBlank(), onClick = { onSave(title, url) }) {
-                Text(stringResource(R.string.action_save))
-            }
+            LiquidGlassButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                primary = false
+            )
+            LiquidGlassButton(
+                text = stringResource(R.string.action_save),
+                onClick = { onSave(title, url) },
+                enabled = url.isNotBlank(),
+                primary = true
+            )
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LiquidGlassTextField(
+                value = title,
+                onValueChange = { title = it },
+                placeholder = stringResource(R.string.favorite_title_label)
+            )
+            LiquidGlassTextField(
+                value = url,
+                onValueChange = { url = it },
+                placeholder = stringResource(R.string.favorite_url_label)
+            )
+        }
+    }
 }
 
 @Composable
@@ -211,20 +273,29 @@ fun GroupEditorDialog(
     onDismiss: () -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(if (isRename) R.string.tabs_rename_group else R.string.tabs_new_group)) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                label = { Text(stringResource(R.string.group_name_label)) },
-                singleLine = true
+    LiquidGlassDialog(
+        title = stringResource(if (isRename) R.string.tabs_rename_group else R.string.tabs_new_group),
+        onDismiss = onDismiss,
+        actions = {
+            LiquidGlassButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                primary = false
             )
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-        confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { onSave(name) }) { Text(stringResource(R.string.action_save)) } }
-    )
+            LiquidGlassButton(
+                text = stringResource(R.string.action_save),
+                onClick = { onSave(name) },
+                enabled = name.isNotBlank(),
+                primary = true
+            )
+        }
+    ) {
+        LiquidGlassTextField(
+            value = name,
+            onValueChange = { name = it },
+            placeholder = stringResource(R.string.group_name_label)
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -247,9 +318,14 @@ fun MoveTabSheet(
             SheetSpacer(10.dp)
             GroupedCard {
                 groups.forEachIndexed { idx, g ->
+                    val interaction = remember { MutableInteractionSource() }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth().clickable { onSelect(g.id) }.padding(14.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .velaPressScale(interaction, pressedScale = 0.97f)
+                            .clickable(interactionSource = interaction, indication = null) { onSelect(g.id) }
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
                     ) {
                         Text(g.name, style = MaterialTheme.typography.bodyLarge, color = Vela.colors.ink)
                     }
@@ -269,30 +345,48 @@ fun SimpleConfirmDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(body) },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
-        confirmButton = {
-            TextButton(onClick = onConfirm) {
-                Text(confirmText, color = if (destructive) Vela.colors.destructive else Vela.colors.accent)
-            }
+    LiquidGlassDialog(
+        title = title,
+        onDismiss = onDismiss,
+        actions = {
+            LiquidGlassButton(
+                text = stringResource(R.string.action_cancel),
+                onClick = onDismiss,
+                primary = false
+            )
+            LiquidGlassButton(
+                text = confirmText,
+                onClick = onConfirm,
+                primary = !destructive,
+                destructive = destructive
+            )
         }
-    )
+    ) {
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = Vela.colors.inkSecondary)
+    }
 }
 
 @Composable
 fun SslWarningDialog(host: String, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Outlined.Security, contentDescription = null, tint = Vela.colors.destructive) },
-        title = { Text(stringResource(R.string.ssl_warning_title)) },
-        text = { Text(stringResource(R.string.ssl_warning_body, host)) },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_close)) }
+    LiquidGlassDialog(
+        title = stringResource(R.string.ssl_warning_title),
+        icon = Icons.Outlined.Security,
+        iconTint = Vela.colors.destructive,
+        onDismiss = onDismiss,
+        actions = {
+            LiquidGlassButton(
+                text = stringResource(R.string.action_close),
+                onClick = onDismiss,
+                primary = true
+            )
         }
-    )
+    ) {
+        Text(
+            text = stringResource(R.string.ssl_warning_body, host),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Vela.colors.inkSecondary
+        )
+    }
 }
 
 @Composable
@@ -308,13 +402,28 @@ fun SitePermissionDialog(
             PermissionKind.LOCATION -> R.string.perm_location
         }
     )
-    AlertDialog(
-        onDismissRequest = onBlock,
-        title = { Text(stringResource(R.string.permission_title)) },
-        text = { Text(stringResource(R.string.permission_body, request.host, kindLabel)) },
-        dismissButton = { TextButton(onClick = onBlock) { Text(stringResource(R.string.action_block)) } },
-        confirmButton = { TextButton(onClick = onAllow) { Text(stringResource(R.string.action_allow)) } }
-    )
+    LiquidGlassDialog(
+        title = stringResource(R.string.permission_title),
+        onDismiss = onBlock,
+        actions = {
+            LiquidGlassButton(
+                text = stringResource(R.string.action_block),
+                onClick = onBlock,
+                primary = false
+            )
+            LiquidGlassButton(
+                text = stringResource(R.string.action_allow),
+                onClick = onAllow,
+                primary = true
+            )
+        }
+    ) {
+        Text(
+            text = stringResource(R.string.permission_body, request.host, kindLabel),
+            style = MaterialTheme.typography.bodyMedium,
+            color = Vela.colors.inkSecondary
+        )
+    }
 }
 
 @Composable
@@ -331,20 +440,11 @@ fun LockOverlay(onUnlock: () -> Unit) {
         Spacer(Modifier.height(6.dp))
         Text(stringResource(R.string.lock_subtitle), style = MaterialTheme.typography.bodyMedium, color = colors.inkSecondary)
         Spacer(Modifier.height(22.dp))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .height(48.dp)
-                .liquidGlass(
-                    tone = GlassTone.ACCENT,
-                    shape = CircleShape,
-                    elevation = 10.dp,
-                    borderWidth = 1.dp
-                )
-                .clickable { onUnlock() }
-                .padding(horizontal = 28.dp)
-        ) {
-            Text(stringResource(R.string.lock_button), fontWeight = FontWeight.SemiBold, color = Color.White)
-        }
+        LiquidGlassButton(
+            text = stringResource(R.string.lock_button),
+            onClick = onUnlock,
+            primary = true,
+            modifier = Modifier.width(180.dp)
+        )
     }
 }

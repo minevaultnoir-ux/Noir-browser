@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,10 +37,15 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -63,7 +69,12 @@ import com.example.design.SectionHeader
 import com.example.design.Vela
 import com.example.design.VelaDivider
 import com.example.design.VelaLogoMark
+import com.example.design.VelaSharedKeys
 import com.example.design.liquidGlass
+import com.example.design.rubberBandOverscroll
+import com.example.design.velaPressScale
+import com.example.design.velaPressTilt
+import com.example.design.velaSharedBounds
 import java.io.File
 
 /**
@@ -80,6 +91,7 @@ fun StartPage(
     readingList: List<ReadingRecord>,
     recentHistory: List<HistoryRecord>,
     activeGroupName: String,
+    activeTabId: String? = null,
     trackersBlocked: Long,
     wallpaperPath: String,
     isPrivate: Boolean,
@@ -97,9 +109,18 @@ fun StartPage(
     val customFile = wallpaperPath.takeIf { it.isNotBlank() && File(it).exists() }?.let { File(it) }
     val previewPainter = if (LocalInspectionMode.current) painterResource(fallbackRes) else null
 
+    val scrollState = rememberScrollState()
+    val reduceMotion = Vela.capabilities.reduceMotion
+    val lowEnd = Vela.capabilities.lowEndDevice
+    var overscrollPx by remember { mutableFloatStateOf(0f) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
+            .then(
+                if (activeTabId != null) Modifier.velaSharedBounds(VelaSharedKeys.tabCard(activeTabId), cornerRadiusDp = 0f)
+                else Modifier
+            )
             .background(if (isPrivate) colors.privateCanvas else colors.canvas)
     ) {
         if (!isPrivate) {
@@ -109,7 +130,17 @@ fun StartPage(
                 placeholder = previewPainter,
                 error = previewPainter,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (!reduceMotion && !lowEnd) {
+                            val scrollParallax = -scrollState.value * 0.22f
+                            translationY = scrollParallax + overscrollPx * 0.25f
+                            val pullZoom = 1.04f + (overscrollPx.coerceAtLeast(0f) / 1400f)
+                            scaleX = pullZoom
+                            scaleY = pullZoom
+                        }
+                    }
             )
             if (customFile != null) {
                 Box(
@@ -125,7 +156,8 @@ fun StartPage(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .rubberBandOverscroll(onOffsetChanged = { overscrollPx = it })
+                .verticalScroll(scrollState)
                 .padding(horizontal = 16.dp)
                 .padding(top = 12.dp, bottom = 152.dp)
         ) {
@@ -136,16 +168,19 @@ fun StartPage(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    val groupChipInteraction = remember { MutableInteractionSource() }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
                             .height(48.dp)
+                            .velaSharedBounds(VelaSharedKeys.GROUP_CHIP, cornerRadiusDp = 24f)
+                            .velaPressScale(groupChipInteraction, pressedScale = 0.93f)
                             .liquidGlass(
                                 tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                                 shape = CircleShape,
                                 elevation = 8.dp
                             )
-                            .clickable { onOpenTabGrid() }
+                            .clickable(interactionSource = groupChipInteraction, indication = null) { onOpenTabGrid() }
                             .padding(horizontal = 14.dp)
                             .testTag("start_group_chip")
                     ) {
@@ -178,7 +213,15 @@ fun StartPage(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 4.dp)
+                    modifier = Modifier
+                        .padding(horizontal = 4.dp)
+                        .graphicsLayer {
+                            if (!reduceMotion && !lowEnd) {
+                                val y = scrollState.value.toFloat()
+                                translationY = -y * 0.12f
+                                alpha = (1f - (y / 480f)).coerceIn(0.35f, 1f)
+                            }
+                        }
                 ) {
                     if (!isPrivate) {
                         VelaLogoMark(size = 44.dp)
@@ -249,7 +292,8 @@ fun StartPage(
                         .liquidGlass(
                             tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CARD,
                             shape = RoundedCornerShape(22.dp),
-                            elevation = 8.dp
+                            elevation = 8.dp,
+                            sheenShift = if (reduceMotion || lowEnd) 0f else ((scrollState.value % 700) / 350f - 1f)
                         )
                         .padding(horizontal = 16.dp, vertical = 14.dp)
                         .testTag("privacy_report_card")
@@ -362,11 +406,19 @@ private fun FavoriteTile(
     val colors = Vela.colors
     val monogram = favorite.title.trim().take(1).uppercase().ifBlank { "•" }
 
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
+            .velaPressTilt(interaction, tiltDegrees = 6f)
+            .velaPressScale(interaction, pressedScale = 0.92f)
             .clip(RoundedCornerShape(18.dp))
-            .combinedClickable(onClick = onClick, onLongClick = onLongClick)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = onClick,
+                onLongClick = onLongClick
+            )
             .padding(vertical = 2.dp)
             .testTag("favorite_tile_${favorite.id}")
     ) {
@@ -415,11 +467,14 @@ private fun AddFavoriteTile(
     modifier: Modifier = Modifier
 ) {
     val colors = Vela.colors
+    val interaction = remember { MutableInteractionSource() }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
+            .velaPressTilt(interaction, tiltDegrees = 6f)
+            .velaPressScale(interaction, pressedScale = 0.92f)
             .clip(RoundedCornerShape(18.dp))
-            .clickable { onClick() }
+            .clickable(interactionSource = interaction, indication = null) { onClick() }
             .padding(vertical = 2.dp)
             .testTag("favorite_add_tile")
     ) {

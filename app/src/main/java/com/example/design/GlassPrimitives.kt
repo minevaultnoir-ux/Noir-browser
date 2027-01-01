@@ -1,21 +1,31 @@
 package com.example.design
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,6 +35,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,11 +50,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -73,16 +87,27 @@ fun Modifier.liquidGlass(
     shape: Shape = RoundedCornerShape(22.dp),
     elevation: Dp = 10.dp,
     borderWidth: Dp = 1.dp,
-    accentRim: Color? = null
+    accentRim: Color? = null,
+    sheenShift: Float = 0f
 ): Modifier {
     val c = Vela.colors
-    val (topColor, bottomColor, rimStart, rimMid, rimEnd, specColor) = when (tone) {
+    val capabilities = Vela.capabilities
+    val colorSpec = tween<Color>(durationMillis = if (capabilities.reduceMotion) VelaMotion.REDUCED_DURATION_MS else 260)
+
+    val (rawTop, rawBottom, rawRimStart, rawRimMid, rawRimEnd, rawSpec) = when (tone) {
         GlassTone.CHROME -> GlassSpec(c.glassTop, c.glassBottom, c.glassRimStart, c.glassRimMid, c.glassRimEnd, c.glassInnerSpec)
         GlassTone.CARD -> GlassSpec(c.cardGlassTop, c.cardGlassBottom, c.glassRimStart, c.glassRimMid, c.glassRimEnd, c.glassInnerSpec.copy(alpha = c.glassInnerSpec.alpha * 0.7f))
         GlassTone.SHEET -> GlassSpec(c.sheetGlassTop, c.sheetGlassBottom, c.glassRimStart, c.glassRimMid, c.glassRimEnd, c.glassInnerSpec)
         GlassTone.ACCENT -> GlassSpec(c.accentTop, c.accentBottom, Color(0xCCFFFFFF), Color(0x44FFFFFF), Color(0x22003080), Color(0x70FFFFFF))
         GlassTone.PRIVATE -> GlassSpec(c.privateGlassTop, c.privateGlassBottom, c.privateRimStart, c.glassRimMid, c.glassRimEnd, c.glassInnerSpec)
     }
+
+    val topColor by animateColorAsState(rawTop, colorSpec, label = "glassTop")
+    val bottomColor by animateColorAsState(rawBottom, colorSpec, label = "glassBottom")
+    val rimStart by animateColorAsState(rawRimStart, colorSpec, label = "glassRimStart")
+    val rimMid by animateColorAsState(rawRimMid, colorSpec, label = "glassRimMid")
+    val rimEnd by animateColorAsState(rawRimEnd, colorSpec, label = "glassRimEnd")
+    val specColor by animateColorAsState(rawSpec, colorSpec, label = "glassSpec")
 
     val effectiveRim = if (accentRim != null) {
         Brush.linearGradient(
@@ -98,24 +123,48 @@ fun Modifier.liquidGlass(
         )
     }
 
+    val effectiveElevation = if (capabilities.lowEndDevice) (elevation * 0.4f).coerceAtMost(4.dp) else elevation
     val ambient = if (c.isDark) Color(0x66000000) else Color(0x220A2044)
     val spot = if (tone == GlassTone.ACCENT) c.accent.copy(alpha = 0.35f) else if (c.isDark) Color(0x88000000) else Color(0x1F0A2044)
+    val drawSheen = !capabilities.lowEndDevice
 
     return this
-        .shadow(elevation = elevation, shape = shape, clip = false, ambientColor = ambient, spotColor = spot)
+        .shadow(elevation = effectiveElevation, shape = shape, clip = false, ambientColor = ambient, spotColor = spot)
         .clip(shape)
         .background(Brush.verticalGradient(listOf(topColor, bottomColor)))
-        .drawWithContent {
-            drawContent()
-            // Subtle inner top specular reflection sheen
-            drawRect(
-                brush = Brush.verticalGradient(
-                    colors = listOf(specColor.copy(alpha = specColor.alpha * 0.42f), Color.Transparent),
-                    startY = 0f,
-                    endY = (size.height * 0.36f).coerceAtMost(28.dp.toPx())
-                )
-            )
-        }
+        .then(
+            if (drawSheen) {
+                Modifier.drawWithContent {
+                    drawContent()
+                    // Subtle inner top specular reflection sheen
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(specColor.copy(alpha = specColor.alpha * 0.42f), Color.Transparent),
+                            startY = 0f,
+                            endY = (size.height * 0.36f).coerceAtMost(28.dp.toPx())
+                        )
+                    )
+                    // Dynamic gliding specular reflection responding to drag/tilt/mode
+                    if (kotlin.math.abs(sheenShift) > 0.01f && !capabilities.reduceMotion) {
+                        val centerX = size.width * (0.5f + sheenShift.coerceIn(-1f, 1f) * 0.45f)
+                        val bandWidth = (size.width * 0.42f).coerceAtLeast(48f)
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    specColor.copy(alpha = specColor.alpha * 0.55f),
+                                    Color.Transparent
+                                ),
+                                startX = centerX - bandWidth / 2f,
+                                endX = centerX + bandWidth / 2f
+                            )
+                        )
+                    }
+                }
+            } else {
+                Modifier
+            }
+        )
         .border(width = borderWidth, brush = effectiveRim, shape = shape)
 }
 
@@ -159,23 +208,15 @@ fun GlassIconButton(
     testTag: String = ""
 ) {
     val colors = Vela.colors
+    val haptics = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.90f else 1f,
-        animationSpec = spring(stiffness = 650f, dampingRatio = 0.68f),
-        label = "glassBtnScale"
-    )
     val accent = if (isPrivate) colors.privateAccent else colors.accent
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(48.dp)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+            .velaPressScale(interactionSource = interaction, pressedScale = 0.90f, pressedAlpha = 0.85f)
             .liquidGlass(
                 tone = if (isPrivate) GlassTone.PRIVATE else GlassTone.CHROME,
                 shape = CircleShape,
@@ -184,16 +225,34 @@ fun GlassIconButton(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
-                onClick = onClick
+                role = Role.Button,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
             )
             .let { if (testTag.isNotEmpty()) it.testTag(testTag) else it }
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = tint ?: accent,
-            modifier = Modifier.size(21.dp)
-        )
+        val reduceMotion = Vela.capabilities.reduceMotion
+        AnimatedContent(
+            targetState = icon,
+            transitionSpec = {
+                if (reduceMotion) {
+                    fadeIn(tween(VelaMotion.REDUCED_DURATION_MS)) togetherWith fadeOut(tween(VelaMotion.REDUCED_DURATION_MS))
+                } else {
+                    (fadeIn(tween(180)) + scaleIn(initialScale = 0.65f, animationSpec = VelaMotion.bouncySpring())) togetherWith
+                        (fadeOut(tween(120)) + scaleOut(targetScale = 0.65f))
+                }
+            },
+            label = "glassIconMorph"
+        ) { targetIcon ->
+            Icon(
+                imageVector = targetIcon,
+                contentDescription = contentDescription,
+                tint = tint ?: accent,
+                modifier = Modifier.size(21.dp)
+            )
+        }
     }
 }
 
@@ -253,59 +312,109 @@ fun GroupedCard(
     )
 }
 
+/**
+ * Sliding iOS Liquid Glass segmented control with a spring-driven floating pill thumb.
+ */
 @Composable
-fun GlassSegmentedTrack(
+fun GlassSegmentedControl(
+    options: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable RowScope.() -> Unit
+    testTags: List<String> = emptyList()
 ) {
+    if (options.isEmpty()) return
     val colors = Vela.colors
-    Row(
+    val reduceMotion = Vela.capabilities.reduceMotion
+    val haptics = LocalHapticFeedback.current
+    val safeIndex = selectedIndex.coerceIn(0, options.lastIndex)
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
+            .height(48.dp)
             .clip(CircleShape)
-            .background(if (colors.isDark) Color(0x55FFFFFF).copy(alpha = 0.10f) else Color(0x16000000))
-            .border(0.6.dp, colors.glassRimStart.copy(alpha = if (colors.isDark) 0.25f else 0.65f), CircleShape)
-            .padding(4.dp),
-        content = content
-    )
-}
-
-@Composable
-fun RowScope.GlassSegmentItem(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    testTag: String = ""
-) {
-    val colors = Vela.colors
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .weight(1f)
-            .height(40.dp)
-            .then(
-                if (selected) {
-                    Modifier.liquidGlass(
-                        tone = GlassTone.ACCENT,
-                        shape = CircleShape,
-                        elevation = 4.dp,
-                        borderWidth = 0.75.dp
-                    )
-                } else {
-                    Modifier.clip(CircleShape)
-                }
+            .background(if (colors.isDark) Color(0x1EFFFFFF) else Color(0x14000000))
+            .border(
+                width = 0.65.dp,
+                color = colors.glassRimStart.copy(alpha = if (colors.isDark) 0.25f else 0.7f),
+                shape = CircleShape
             )
-            .clickable { onClick() }
-            .let { if (testTag.isNotEmpty()) it.testTag(testTag) else it }
+            .padding(4.dp)
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-            ),
-            color = if (selected) Color.White else colors.ink,
-            maxLines = 1
+        val segmentWidth = maxWidth / options.size
+        val thumbPos by animateFloatAsState(
+            targetValue = safeIndex.toFloat(),
+            animationSpec = VelaMotion.floatOrReduced(reduceMotion, dampingRatio = 0.72f, stiffness = 360f),
+            label = "segmentThumbPos"
         )
+        // Volume-preserving liquid morph stretch peaking mid-travel between tabs
+        val fractional = kotlin.math.abs(thumbPos - safeIndex.toFloat())
+        val midMorph = if (reduceMotion) 0f else (fractional * 2f).coerceIn(0f, 1f)
+        val thumbScaleX = 1f + (0.09f * midMorph)
+        val thumbScaleY = 1f - (0.06f * midMorph)
+        val thumbOffset = segmentWidth * thumbPos
+
+        // Floating liquid accent thumb sliding smoothly behind the labels
+        Box(
+            modifier = Modifier
+                .offset(x = thumbOffset)
+                .width(segmentWidth)
+                .fillMaxHeight()
+                .graphicsLayer {
+                    scaleX = thumbScaleX
+                    scaleY = thumbScaleY
+                }
+                .liquidGlass(
+                    tone = GlassTone.ACCENT,
+                    shape = CircleShape,
+                    elevation = 5.dp,
+                    borderWidth = 0.8.dp,
+                    sheenShift = (thumbPos - safeIndex.toFloat()).coerceIn(-1f, 1f)
+                )
+        )
+
+        Row(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
+            options.forEachIndexed { idx, label ->
+                val selected = idx == safeIndex
+                val textColor by animateColorAsState(
+                    targetValue = if (selected) Color.White else colors.ink,
+                    animationSpec = tween(durationMillis = if (reduceMotion) 80 else 180),
+                    label = "segmentLabelColor"
+                )
+                val tag = testTags.getOrNull(idx).orEmpty()
+                val interaction = remember { MutableInteractionSource() }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .velaPressScale(interactionSource = interaction, pressedScale = 0.96f, pressedAlpha = 0.85f)
+                        .clip(CircleShape)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            role = Role.Tab,
+                            onClick = {
+                                if (idx != safeIndex) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                onSelect(idx)
+                            }
+                        )
+                        .let { if (tag.isNotEmpty()) it.testTag(tag) else it }
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
+                        ),
+                        color = textColor,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
     }
 }
 
